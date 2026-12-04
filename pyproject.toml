@@ -1,0 +1,23 @@
+[project]
+name = "apollo-detection"
+version = "0.1.0"
+description = "Native-resolution AVID detector training and evaluation"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy==2.5.5",
+    "onnx==1.23.2",
+    "onnxruntime==1.32.0",
+    "opencv-python==5.1.0.95",
+    "pillow==13.0.0",
+    "pycocotools==2.0.11",
+    "pyyaml>=6,<7",
+    "requests==2.34.2",
+    "schedulefree==1.4.1",
+    "tensorboard>=2.20,<3",
+    "torch==2.15.0",
+    "torchvision==0.29.2",
+    "ultralytics==8.4.224",
+]
+
+[tool.uv]
+package = false

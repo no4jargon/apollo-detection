@@ -1,0 +1,51 @@
+model:
+  architecture: avid_yolo26_p2
+  model_scale: l
+  image_size: [256, 320] # height, width
+  class_names: [airborne]
+data:
+  root: data031226
+  metadata_root: data031226_metadata
+  dataset_version: data031226
+  datasets: [avid]
+  class_map:
+    bird: airborne
+    drone: airborne
+    airplane: airborne
+    helicopter: airborne
+    Fixed_Wing_UAV: airborne
+    MAV: airborne
+    UAV: airborne
+split:
+  seed: 42
+  test_seed: 0
+  val_fraction: 0.15
+  test_fraction: 0.20
+  exclude_tiny_box_sequences: false
+training:
+  epochs: 30
+  batch_size: 4 # per process/GPU
+  workers: 2 # per process/GPU
+  seed: 42
+  precision: fp32
+  lr: 0.001
+  weight_decay: 0.0005
+  warmup_steps: 100
+  bn_calibration_batches: 32
+  selection_metric: bbox/AP50
+  selection_mode: max
+  augmentation:
+    horizontal_flip: 0.5
+tasks:
+  bounding_box_class:
+    weight: 1.0
+    box_loss: blend
+    assignment: stock
+    nwd_constant: 15.21
+    box_gain: 7.5
+    cls_gain: 0.5
+    dfl_gain: 1.5
+  heatmaps:
+    weight: 0.5
+    diameter_scale: 3.0
+    positive_weight: 8.0

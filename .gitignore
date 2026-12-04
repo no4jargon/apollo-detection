@@ -1,0 +1,25 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.venv-jetson/
+.env
+.env.*
+/.legacy/
+/.staging/
+/data031226/
+/data031226_metadata/
+/experiments/
+/runs/
+/weights/
+*.pt
+*.onnx
+*.engine
+*.tmp
+
+# Local project research material
+/PROJECT_NOTES.md
+/apollo-project-update.txt
+/dataset-ranking.html
+/synthetic-multimodal-data.md
