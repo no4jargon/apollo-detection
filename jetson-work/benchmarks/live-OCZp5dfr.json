@@ -1,0 +1,97 @@
+{
+  "id": "live-OCZp5dfr",
+  "date": "2026-12-09",
+  "device": "NVIDIA Jetson Orin Nano Super",
+  "jetson_linux": "36.4.7",
+  "tensorrt": "10.3.0",
+  "power_mode": "MAXN_SUPER",
+  "engine_build_run": "run-yno31ql0",
+  "engine_precision": "FP16 enabled",
+  "camera_service_before_and_after": "active",
+  "models": [
+    {
+      "model": "apollo-run6--768x480",
+      "topic": "/camera/image_color",
+      "input_nchw": [
+        1,
+        3,
+        480,
+        768
+      ],
+      "source_size": [
+        1280,
+        720
+      ],
+      "warmup_s": 2,
+      "elapsed_s": 30.006290774999798,
+      "frames": 514,
+      "skipped_subscriber_frames": 1280,
+      "boxes_detected": 119,
+      "fps": 17.129741355044356,
+      "ms": {
+        "callback_to_boxes": {
+          "p50": 64.11724500048877,
+          "p95": 80.1681531003851
+        },
+        "queue": {
+          "p50": 5.103006499666662,
+          "p95": 18.017522348873168
+        },
+        "preprocess": {
+          "p50": 22.21447349893424,
+          "p95": 31.33640350006317
+        },
+        "engine_and_transfers": {
+          "p50": 34.04879749905376,
+          "p95": 39.96856909925554
+        },
+        "postprocess": {
+          "p50": 0.4632199988918728,
+          "p95": 2.4285021500872968
+        }
+      }
+    },
+    {
+      "model": "apollo-run7--768x480",
+      "topic": "/camera/image_color",
+      "input_nchw": [
+        1,
+        4,
+        480,
+        768
+      ],
+      "source_size": [
+        1280,
+        720
+      ],
+      "warmup_s": 2,
+      "elapsed_s": 30.018619235999722,
+      "frames": 587,
+      "skipped_subscriber_frames": 1181,
+      "boxes_detected": 59,
+      "fps": 19.554530319503915,
+      "ms": {
+        "callback_to_boxes": {
+          "p50": 55.09184299990011,
+          "p95": 70.6927662007729
+        },
+        "queue": {
+          "p50": 3.394675999516039,
+          "p95": 14.40672700009599
+        },
+        "preprocess": {
+          "p50": 15.074928998728865,
+          "p95": 23.042326599716034
+        },
+        "engine_and_transfers": {
+          "p50": 34.60029300003953,
+          "p95": 38.52504329988732
+        },
+        "postprocess": {
+          "p50": 0.46552400090149604,
+          "p95": 2.794947000256793
+        }
+      }
+    }
+  ]
+}

@@ -1,9 +1,10 @@
 """Architecture entry points for Apollo."""
 
 from models.avid_yolo26_p2 import AvidYolo26P2
+from models.convnext_yolox import ConvNeXtYOLOX
 
 
-MODELS = {"avid_yolo26_p2": AvidYolo26P2}
+MODELS = {"avid_yolo26_p2": AvidYolo26P2, "convnext_yolox": ConvNeXtYOLOX}
 
 
 def build_model(config):

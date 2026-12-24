@@ -1,0 +1,40 @@
+{
+  "file": "w32-boxes-1920x1216.onnx",
+  "sha256": "c5d2375a6fa0948a4d7dc7503e7e24b1ee371f746f8ba79ec8cfc9284e7f8bba",
+  "file_bytes": 118363508,
+  "input": [
+    1,
+    2,
+    1216,
+    1920
+  ],
+  "outputs": {
+    "probability": {
+      "shape": [
+        1,
+        1,
+        152,
+        240
+      ],
+      "max_abs_error": 2.0116567611694336e-07
+    },
+    "offset": {
+      "shape": [
+        1,
+        2,
+        152,
+        240
+      ],
+      "max_abs_error": 3.717094659805298e-05
+    },
+    "size": {
+      "shape": [
+        1,
+        2,
+        152,
+        240
+      ],
+      "max_abs_error": 8.344650268554688e-06
+    }
+  }
+}

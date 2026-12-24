@@ -1,0 +1,403 @@
+{
+  "source_checkpoint_sha256": "68ec25eb99936c565a8d6689d1b053a7673a1175f5af8083e44e7dac48c0425b",
+  "source_run": "Run 7, r_93372ff5, epoch 1, single-frame grayscale conversion",
+  "class_names": [
+    "bird",
+    "nonbird"
+  ],
+  "heatmap_class": "nonbird",
+  "heatmap_stride": 4,
+  "input_value_range": [
+    0,
+    1
+  ],
+  "bbox_fields": [
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "score",
+    "class_id"
+  ],
+  "bbox_coordinates": "crop-model input boundary coordinates in pixels of the detector input tensor, before padding removal and clipping",
+  "bbox_score": "YOLOX objectness times maximum class probability; pre-NMS, top 50 per crop",
+  "torch_version": "2.15.0",
+  "onnx_version": "1.23.2",
+  "ort_version": "1.32.0",
+  "parity_fixture": {
+    "image": "fixtures/aot/frame1.png",
+    "sha256": "9b5df5742b13b9242b50519186e16ceea9bae7c06b86fc59752d6580d34919f5",
+    "regions": [
+      {
+        "peak_xy": [
+          569.9208374023438,
+          613.066650390625
+        ],
+        "crop_xyxy": [
+          408,
+          451,
+          732,
+          775
+        ],
+        "score": 0.9834434986114502,
+        "heatmap_xy": [
+          57,
+          60
+        ]
+      },
+      {
+        "peak_xy": [
+          610.4485473632812,
+          491.4666748046875
+        ],
+        "crop_xyxy": [
+          448,
+          329,
+          772,
+          653
+        ],
+        "score": 0.3574630320072174,
+        "heatmap_xy": [
+          61,
+          48
+        ]
+      },
+      {
+        "peak_xy": [
+          1309.5513916015625,
+          643.4666748046875
+        ],
+        "crop_xyxy": [
+          1148,
+          481,
+          1472,
+          805
+        ],
+        "score": 0.31217440962791443,
+        "heatmap_xy": [
+          130,
+          63
+        ]
+      }
+    ],
+    "small": "324x324 unchanged + 6px pads",
+    "fit": "324x324 resized to 480x480 + 144px horizontal pads"
+  },
+  "runtime": "CPU FP32",
+  "tested_square_inputs": {
+    "128": {
+      "status": "passed",
+      "anchor_count": 1344,
+      "heatmap_shape": [
+        3,
+        1,
+        32,
+        32
+      ],
+      "candidates_shape": [
+        3,
+        50,
+        6
+      ]
+    },
+    "320": {
+      "status": "passed",
+      "anchor_count": 8400,
+      "heatmap_shape": [
+        3,
+        1,
+        80,
+        80
+      ],
+      "candidates_shape": [
+        3,
+        50,
+        6
+      ]
+    },
+    "324": {
+      "status": "unsupported",
+      "reason": "ConvNeXt-YOLOX image_size must be [height, width] in multiples of 16"
+    },
+    "336": {
+      "status": "passed",
+      "anchor_count": 9261,
+      "heatmap_shape": [
+        3,
+        1,
+        84,
+        84
+      ],
+      "candidates_shape": [
+        3,
+        50,
+        6
+      ]
+    },
+    "352": {
+      "status": "passed",
+      "anchor_count": 10164,
+      "heatmap_shape": [
+        3,
+        1,
+        88,
+        88
+      ],
+      "candidates_shape": [
+        3,
+        50,
+        6
+      ]
+    }
+  },
+  "graphs": [
+    {
+      "file": "gray-heatmap.onnx",
+      "sha256": "81913d9ecc0a3dd91738e7598e1d1f74e56255d57245d966df0513c602052d12",
+      "bytes": 49766354,
+      "input": {
+        "name": "images",
+        "shape": [
+          1,
+          1,
+          480,
+          768
+        ],
+        "type": "tensor(float)"
+      },
+      "output": {
+        "name": "heatmap",
+        "shape": [
+          1,
+          1,
+          120,
+          192
+        ],
+        "type": "tensor(float)"
+      },
+      "opset": 17,
+      "operators": {
+        "Add": 62,
+        "BatchNormalization": 5,
+        "Concat": 2,
+        "Constant": 70,
+        "ConstantOfShape": 1,
+        "Conv": 25,
+        "Div": 16,
+        "Equal": 1,
+        "Erf": 15,
+        "Expand": 1,
+        "LayerNormalization": 18,
+        "MatMul": 30,
+        "Mul": 52,
+        "Reshape": 15,
+        "Resize": 2,
+        "Shape": 1,
+        "Sigmoid": 7,
+        "Sub": 1,
+        "Transpose": 66,
+        "Where": 1
+      },
+      "parity": {
+        "max_abs_error": 1.5497207641601562e-06,
+        "source": "1920x1216 AOT fixture resized to 758x480 with 5px horizontal pads"
+      }
+    },
+    {
+      "file": "gray-boxes-b3.onnx",
+      "sha256": "da547815d87928d3be5fabfd41df257a8780b0c5c4d59a73411469e8fb9487e6",
+      "bytes": 50469162,
+      "input": {
+        "name": "images",
+        "shape": [
+          3,
+          1,
+          480,
+          768
+        ],
+        "type": "tensor(float)"
+      },
+      "output": {
+        "name": "candidates",
+        "shape": [
+          3,
+          50,
+          6
+        ],
+        "type": "tensor(float)"
+      },
+      "opset": 17,
+      "operators": {
+        "Add": 64,
+        "ArgMax": 1,
+        "BatchNormalization": 36,
+        "Cast": 6,
+        "Clip": 1,
+        "Concat": 10,
+        "Constant": 119,
+        "ConstantOfShape": 2,
+        "Conv": 63,
+        "Div": 16,
+        "Equal": 2,
+        "Erf": 15,
+        "Exp": 1,
+        "Expand": 2,
+        "Gather": 3,
+        "GatherElements": 2,
+        "LayerNormalization": 18,
+        "MatMul": 30,
+        "Mul": 87,
+        "ReduceMax": 1,
+        "Reshape": 20,
+        "Resize": 2,
+        "Shape": 5,
+        "Sigmoid": 38,
+        "Slice": 7,
+        "Sub": 2,
+        "TopK": 1,
+        "Transpose": 69,
+        "Unsqueeze": 19,
+        "Where": 2
+      },
+      "parity": [
+        {
+          "max_score_delta": 1.7881393432617188e-07,
+          "max_box_delta_px": 6.103515625e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 1.7881393432617188e-07,
+            "max_box_delta_px": 6.103515625e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 0
+        },
+        {
+          "max_score_delta": 4.32133674621582e-06,
+          "max_box_delta_px": 0.000213623046875,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 4.32133674621582e-06,
+            "max_box_delta_px": 0.000213623046875,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 1
+        },
+        {
+          "max_score_delta": 5.634501576423645e-08,
+          "max_box_delta_px": 9.1552734375e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 5.634501576423645e-08,
+            "max_box_delta_px": 9.1552734375e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 2
+        }
+      ]
+    },
+    {
+      "file": "gray-boxes-b3-small.onnx",
+      "sha256": "8c54f23d5f3fadd87e561c0eeb4bc93399cfb645f1b5a608d08a33143ea611ea",
+      "bytes": 50217412,
+      "input": {
+        "name": "images",
+        "shape": [
+          3,
+          1,
+          336,
+          336
+        ],
+        "type": "tensor(float)"
+      },
+      "output": {
+        "name": "candidates",
+        "shape": [
+          3,
+          50,
+          6
+        ],
+        "type": "tensor(float)"
+      },
+      "opset": 17,
+      "operators": {
+        "Add": 64,
+        "ArgMax": 1,
+        "BatchNormalization": 36,
+        "Cast": 6,
+        "Clip": 1,
+        "Concat": 10,
+        "Constant": 119,
+        "ConstantOfShape": 2,
+        "Conv": 63,
+        "Div": 16,
+        "Equal": 2,
+        "Erf": 15,
+        "Exp": 1,
+        "Expand": 2,
+        "Gather": 3,
+        "GatherElements": 2,
+        "LayerNormalization": 18,
+        "MatMul": 30,
+        "Mul": 87,
+        "ReduceMax": 1,
+        "Reshape": 20,
+        "Resize": 2,
+        "Shape": 5,
+        "Sigmoid": 38,
+        "Slice": 7,
+        "Sub": 2,
+        "TopK": 1,
+        "Transpose": 69,
+        "Unsqueeze": 19,
+        "Where": 2
+      },
+      "parity": [
+        {
+          "max_score_delta": 8.121132850646973e-07,
+          "max_box_delta_px": 6.103515625e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 8.121132850646973e-07,
+            "max_box_delta_px": 6.103515625e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 0
+        },
+        {
+          "max_score_delta": 5.960464477539062e-07,
+          "max_box_delta_px": 3.814697265625e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 5.960464477539062e-07,
+            "max_box_delta_px": 3.814697265625e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 1
+        },
+        {
+          "max_score_delta": 5.855326890014112e-08,
+          "max_box_delta_px": 0.0002593994140625,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 5.855326890014112e-08,
+            "max_box_delta_px": 0.0002593994140625,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 2
+        }
+      ]
+    }
+  ]
+}

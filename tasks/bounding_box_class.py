@@ -1,4 +1,4 @@
-"""AVID box/class criterion and AP50 by original-image box area."""
+"""AVID box/class criterion and size-stratified detection metrics."""
 
 from contextlib import redirect_stdout
 from functools import partial
@@ -15,11 +15,11 @@ from ultralytics.utils.tal import TaskAlignedAssigner
 
 
 def pack_targets(batch):
-    """Pack input-pixel xyxy boxes into YOLO's normalized xywh tensors."""
+    """Pack normalized xywh boxes and aligned per-object metadata."""
     images = batch["images"]
     height, width = images.shape[-2:]
     divisor = images.new_tensor((width, height, width, height), dtype=torch.float32)
-    boxes, labels, indices = [], [], []
+    boxes, labels, indices, bird_flags = [], [], [], []
     annotated = [target.get("annotated", True) for target in batch["targets"]]
     for index, target in enumerate(batch["targets"]):
         if not annotated[index]:
@@ -30,10 +30,15 @@ def pack_targets(batch):
         boxes.append(torch.cat((center, size), dim=1) / divisor)
         labels.append(target["labels"].to(images.device).reshape(-1, 1))
         indices.append(torch.full((len(xyxy),), index, device=images.device, dtype=torch.long))
+        is_bird = target.get("is_bird")
+        if is_bird is None:
+            is_bird = torch.zeros(len(xyxy), device=images.device, dtype=torch.bool)
+        bird_flags.append(is_bird.to(images.device))
     packed = {
         "bboxes": torch.cat(boxes) if boxes else images.new_empty((0, 4), dtype=torch.float32),
         "cls": torch.cat(labels) if labels else images.new_empty((0, 1), dtype=torch.long),
         "batch_idx": torch.cat(indices) if indices else images.new_empty((0,), dtype=torch.long),
+        "is_bird": torch.cat(bird_flags) if bird_flags else images.new_empty((0,), dtype=torch.bool),
     }
     return packed, torch.tensor(annotated, dtype=torch.bool, device=images.device)
 
@@ -157,6 +162,14 @@ AREA_BUCKETS = (
     ("AP50_area_ge_25pct", 0.25, None),
 )
 
+# Size is sqrt(box area), in resized input pixels or original frame pixels.
+PIXEL_BUCKETS = (
+    ("lt8", 0, 8**2),
+    ("8_16", 8**2, 16**2),
+    ("16_32", 16**2, 32**2),
+    ("ge32", 32**2, None),
+)
+
 
 def original_detections(rows, geometry):
     """Clip model xyxy detections to the source image and discard degenerate boxes."""
@@ -177,11 +190,12 @@ def _annotation(image_id, label, xyxy, image_area):
 
 
 class BoxClassMetrics:
-    def __init__(self, class_names):
+    def __init__(self, class_names, *, pixel_size_metrics=False):
         self.categories = [{"id": index + 1, "name": name} for index, name in enumerate(class_names)]
         self.images = []
         self.annotations = []
         self.detections = []
+        self.input_area_scales = {} if pixel_size_metrics else None
 
     def update(self, detections, batch):
         for rows, target, geometry in zip(detections, batch["targets"], batch["geometry"], strict=True):
@@ -191,6 +205,8 @@ class BoxClassMetrics:
             area = height * width
             image_id = len(self.images) + 1
             self.images.append({"id": image_id, "width": width, "height": height})
+            if self.input_area_scales is not None:
+                self.input_area_scales[image_id] = math.prod(geometry.scale)
             boxes = target.get("original_boxes")
             if boxes is None:
                 boxes = geometry.to_original(target["boxes"].detach().cpu())
@@ -204,14 +220,50 @@ class BoxClassMetrics:
 
     def compute(self):
         result = {f"bbox/{name}": None for name, _, _ in AREA_BUCKETS}
-        if not self.annotations:
-            return result
+        if self.annotations:
+            evaluator = self._evaluate(AREA_BUCKETS, self.annotations, self.detections)
+            for index, (name, _, _) in enumerate(AREA_BUCKETS):
+                result[f"bbox/{name}"] = self._average(evaluator.eval["precision"][0, :, :, index, 0])
+        if self.input_area_scales is not None:
+            result.update(self._pixel_metrics("source_px"))
+            result.update(self._pixel_metrics("input_px", self.input_area_scales))
+        return result
+
+    @staticmethod
+    def _average(values):
+        valid = values[values >= 0]
+        return float(valid.mean()) if valid.size else None
+
+    def _pixel_metrics(self, units, input_scales=None):
+        def pixel_area(item):
+            width, height = item["bbox"][2:]
+            scale = input_scales[item["image_id"]] if input_scales is not None else 1.0
+            return dict(item, area=width * height * scale)
+
+        annotations = [pixel_area(item) for item in self.annotations]
+        areas = np.array([item["area"] for item in annotations])
+        evaluator = (
+            self._evaluate(PIXEL_BUCKETS, annotations, [pixel_area(item) for item in self.detections])
+            if annotations else None
+        )
+        result = {}
+        for index, (name, lower, upper) in enumerate(PIXEL_BUCKETS):
+            suffix = f"{units}_{name}"
+            count = (areas >= lower) & (areas < (upper if upper is not None else math.inf))
+            result[f"bbox/gt_count_{suffix}"] = int(count.sum())
+            result[f"bbox/AP50_{suffix}"] = None
+            result[f"bbox/recall50_{suffix}"] = None
+            if evaluator is not None and count.any():
+                result[f"bbox/AP50_{suffix}"] = self._average(evaluator.eval["precision"][0, :, :, index, 0])
+                result[f"bbox/recall50_{suffix}"] = self._average(evaluator.eval["recall"][0, :, index, 0])
+        return result
+
+    def _evaluate(self, buckets, annotations, detections):
         truth, predicted = COCO(), COCO()
         shared = {"images": self.images, "categories": self.categories}
-        # Build both COCO datasets directly. loadRes would replace relative areas
-        # with pixel areas, defeating eligibility tests on unmatched detections.
-        truth.dataset = dict(shared, annotations=self.annotations)
-        predicted.dataset = dict(shared, annotations=self.detections)
+        # Preserve supplied areas for eligibility tests on unmatched detections.
+        truth.dataset = dict(shared, annotations=annotations)
+        predicted.dataset = dict(shared, annotations=detections)
         with redirect_stdout(io.StringIO()):
             truth.createIndex()
             predicted.createIndex()
@@ -220,13 +272,9 @@ class BoxClassMetrics:
             evaluator.params.maxDets = [100]
             evaluator.params.areaRng = [
                 [lower, float(np.nextafter(upper, -np.inf)) if upper is not None else float("inf")]
-                for _, lower, upper in AREA_BUCKETS
+                for _, lower, upper in buckets
             ]
-            evaluator.params.areaRngLbl = [name for name, _, _ in AREA_BUCKETS]
+            evaluator.params.areaRngLbl = [name for name, _, _ in buckets]
             evaluator.evaluate()
             evaluator.accumulate()
-        for index, (name, _, _) in enumerate(AREA_BUCKETS):
-            precision = evaluator.eval["precision"][0, :, :, index, 0]
-            valid = precision[precision >= 0]
-            result[f"bbox/{name}"] = float(valid.mean()) if valid.size else None
-        return result
+        return evaluator

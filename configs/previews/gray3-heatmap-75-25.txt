@@ -1,0 +1,8 @@
+test/images/MIDGARD/urban__appartment-buildings/frame0.png
+test/images/MIDGARD/urban__appartment-buildings/frame1.png
+test/images/MIDGARD/urban__appartment-buildings/frame2.png
+test/images/MIDGARD/urban__appartment-buildings/frame3.png
+test/images/MIDGARD/urban__appartment-buildings/frame4.png
+test/images/MIDGARD/urban__appartment-buildings/frame5.png
+test/images/MIDGARD/urban__appartment-buildings/frame6.png
+test/images/MIDGARD/urban__appartment-buildings/frame7.png

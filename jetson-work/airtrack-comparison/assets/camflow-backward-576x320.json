@@ -1,0 +1,18 @@
+{
+  "folded": {
+    "/swin/OneHot": [
+      [
+        1,
+        11520
+      ]
+    ],
+    "/swin/OneHot_1": [
+      [
+        1,
+        46080
+      ]
+    ]
+  },
+  "check": "Original and folded graphs bit-identical on seeded FP32 ONNX Runtime input",
+  "sha256": "beac0ecd1bdce6367e306685e5da3d831cbd3fff8dcf17bcb1c537d463d70baa"
+}

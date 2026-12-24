@@ -1,0 +1,31 @@
+{
+  "id": "run7-gray-cascade",
+  "title": "Run 7 single-frame grayscale heatmap and three native crops",
+  "source_run": "r_93372ff5, epoch 1, single-frame grayscale conversion",
+  "checkpoint_sha256": "68ec25eb99936c565a8d6689d1b053a7673a1175f5af8083e44e7dac48c0425b",
+  "confidence": 0.5,
+  "nms_iou": 0.65,
+  "models": [
+    {
+      "stem": "gray-heatmap",
+      "shape": "1 x 1 x 480 x 768 -> 1 x 1 x 120 x 192",
+      "config": "FP16 enabled, builder level 1",
+      "optimization_level": 1,
+      "restricted_tactics": false
+    },
+    {
+      "stem": "gray-boxes-b3-small",
+      "shape": "3 x 1 x 336 x 336 -> 3 x 50 x 6",
+      "config": "FP16 enabled, builder level 1",
+      "optimization_level": 1,
+      "restricted_tactics": false
+    },
+    {
+      "stem": "gray-boxes-b3",
+      "shape": "3 x 1 x 480 x 768 -> 3 x 50 x 6",
+      "config": "FP16 enabled, builder level 1",
+      "optimization_level": 1,
+      "restricted_tactics": false
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import random
 import sys
+from time import perf_counter
 
 import numpy as np
 import torch
@@ -19,7 +20,7 @@ from torch.nn.modules.batchnorm import _BatchNorm
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.tensorboard import SummaryWriter
 
-from dataloader import build_loader, set_loader_epoch
+from dataloader import audit_native_crop_split, build_loader, read_split, set_loader_epoch
 from models import build_model
 from tasks import build_tasks
 from utils.experiment import (
@@ -28,8 +29,13 @@ from utils.experiment import (
     write_json, write_metrics,
 )
 from utils.make_splits import make_splits, validate_splits
+from utils.temporal_feedback import (
+    GRAY3_HEATMAP, HEATMAP_WEIGHTS, ground_truth_batch_inputs, heatmap_history_weights, input_mode,
+    temporal_batch_inputs,
+)
 
 LOGGER = logging.getLogger("apollo")
+BEST_METRIC = "bbox/AP50"
 BEST_KEYS = (
     "model", "config", "epoch", "global_step", "selection_metric", "best_score", "best_epoch", "run_id",
 )
@@ -45,17 +51,22 @@ def parse_args():
     parser.add_argument("--metadata-root", type=Path)
     parser.add_argument("--datasets", nargs="+", help="Override the recipe's dataset subset")
     parser.add_argument("--dataset-version", help="Identifier of the persistent dataset copy")
-    parser.add_argument("--splits", type=Path, help="Use an existing directory containing the three lists")
+    parser.add_argument("--splits", type=Path, help="Use an existing directory containing train.txt and val.txt")
+    parser.add_argument("--input-channels", type=int, choices=(1, 3, 4),
+                        help="Override model.input_channels for a new run (1 for grayscale, 4 for RGB with motion)")
     weights = parser.add_mutually_exclusive_group()
     weights.add_argument("--init-from", type=Path, help="Warm-start with an Apollo checkpoint")
-    weights.add_argument("--pretrained", type=Path, help="Transfer weights from a trusted stock YOLO checkpoint")
+    weights.add_argument(
+        "--pretrained", type=Path,
+        help="Initialize from a local stock YOLO checkpoint or the configured encoder's safetensors file",
+    )
     parser.add_argument("--device", choices=("auto", "cpu", "mps", "cuda"), default="auto")
     parser.add_argument("--stop-after-epoch", type=int, help="Pause cleanly at this completed epoch")
     args = parser.parse_args()
     if args.config and not args.experiment:
         parser.error("--config requires --experiment")
     if args.resume and any((args.experiment, args.datasets, args.dataset_version, args.splits,
-                            args.init_from, args.pretrained, args.metadata_root)):
+                            args.input_channels, args.init_from, args.pretrained, args.metadata_root)):
         parser.error("--resume uses the recorded configuration and split lists")
     if args.stop_after_epoch is not None and args.stop_after_epoch < 1:
         parser.error("--stop-after-epoch must be positive")
@@ -96,16 +107,25 @@ def resolve_config(args, directory):
     root = (args.data_root or Path(data["root"])).resolve(strict=True)
     if args.resume:
         return config, root
+    if args.input_channels is not None:
+        config["model"]["input_channels"] = args.input_channels
     data["root"] = str(root)
-    if args.metadata_root:
-        metadata = args.metadata_root
-    elif args.data_root:
-        metadata = root.parent / "data031226_metadata"
-    else:
-        metadata = Path(data["metadata_root"])
-    data["metadata_root"] = str(metadata.resolve())
     data["datasets"] = args.datasets or data["datasets"]
-    data["dataset_version"] = args.dataset_version or data["dataset_version"]
+    # Old recipes can still be reused for a new experiment.
+    metadata_root = args.metadata_root or data.get("metadata_root")
+    if metadata_root:
+        data["metadata_root"] = str(Path(metadata_root).resolve(strict=True))
+    else:
+        data.pop("metadata_root", None)
+    data.pop("dataset_version", None)
+    for key in ("test_seed", "test_fraction", "test_list"):
+        config["split"].pop(key, None)
+    for key in ("selection_metric", "selection_mode", "augmentation"):
+        training.pop(key, None)
+    training.setdefault(
+        "singleton_moving_crops",
+        input_mode(config["model"]) == "rgb" and not training.get("native_random_crop", False),
+    )
     training["init_from"] = str(args.init_from.resolve(strict=True)) if args.init_from else None
     training["pretrained"] = str(args.pretrained.resolve(strict=True)) if args.pretrained else None
     return config, root
@@ -124,42 +144,76 @@ def validate_config(training, device):
         raise ValueError("Mixed precision is supported on CUDA. Use fp32 on CPU or MPS")
     if training["precision"] == "bf16" and not torch.cuda.is_bf16_supported():
         raise ValueError("The visible CUDA device does not support bfloat16")
-    if training["selection_mode"] not in ("min", "max"):
-        raise ValueError("training.selection_mode must be min or max")
     if not math.isfinite(training["lr"]) or training["lr"] <= 0:
         raise ValueError("training.lr must be finite and positive")
     if not math.isfinite(training["weight_decay"]) or training["weight_decay"] < 0:
         raise ValueError("training.weight_decay must be finite and nonnegative")
 
 
-def initialize_artifacts(args, directory, config, root):
+def initialize_artifacts(args, directory, config, root, world_size):
     data = config["data"]
-    metadata = Path(data["metadata_root"])
+    native_random_crop = config["training"].get("native_random_crop", False)
+    if type(native_random_crop) is not bool:
+        raise ValueError("training.native_random_crop must be true or false")
     if args.splits:
         lists = validate_splits(
-            root, args.splits, metadata_root=metadata,
-            exclude_tiny_box_sequences=config["split"].get("exclude_tiny_box_sequences", False),
+            root, args.splits, metadata_root=data.get("metadata_root"),
+            exclude_tiny_box_sequences=config["split"].get("exclude_tiny_box_sequences", 0),
+            include_avid_holdout=config["split"].get("include_avid_holdout", False),
         )
         selected = set(data["datasets"])
-        used = {path.split("/", 2)[1] for paths in lists.values() for path in paths}
+        used = {Path(path).parts[-3] for paths in lists.values() for path in paths}
         if used - selected:
             raise ValueError(f"Split lists include datasets absent from the recipe: {sorted(used - selected)}")
         for split, paths in lists.items():
             with atomic_file(directory / f"{split}.txt") as output:
                 output.write("\n".join(paths) + "\n")
-    else:
-        make_splits(root, directory, metadata_root=metadata, datasets=data["datasets"], **config["split"])
+    elif native_random_crop:
+        generated = make_splits(root, directory, metadata_root=data.get("metadata_root"), datasets=data["datasets"],
+                                **config["split"])
+        lists = {split: read_split(root, path, metadata_root=data.get("metadata_root"))
+                 for split, path in generated.items()}
+    if native_random_crop:
+        model = config["model"]
+        source_hashes = split_hashes(args.splits or directory)
+        training_paths, audit = audit_native_crop_split(
+            root, lists["train"], model["class_names"], model["image_size"], data["class_map"],
+        )
+        with atomic_file(directory / "train.txt") as output:
+            output.write("\n".join(training_paths) + "\n")
+        audit["validation_retained"] = len(lists["val"])
+        audit["source_split_hashes"] = source_hashes
+        audit["split_hashes"] = split_hashes(directory)
+        write_json(directory / "native_crop_audit.json", audit)
+    train_loader = make_loader(
+        config, directory, root, "train", world_size=world_size, training=True,
+        generate_splits=args.splits is None and not native_random_crop,
+    )
     write_config(directory / "config.yml", config)
+    return train_loader
 
 
-def make_loader(config, directory, root, split, *, rank=0, world_size=1, training=False):
+def make_loader(config, directory, root, split, *, rank=0, world_size=1, training=False, generate_splits=False):
     recipe = config["training"]
+    model = config["model"]
+    mode = input_mode(model)
+    split_options = None
+    if generate_splits:
+        split_options = {
+            **config["split"], "datasets": config["data"]["datasets"],
+        }
     return build_loader(
-        root, directory / f"{split}.txt", config["model"]["class_names"], config["model"]["image_size"],
+        root, directory / f"{split}.txt", model["class_names"], model["image_size"],
         batch_size=recipe["batch_size"], workers=recipe["workers"], shuffle=training,
         seed=recipe["seed"], class_map=config["data"]["class_map"],
-        augmentation=recipe.get("augmentation") if training else None,
         rank=rank if world_size > 1 else None, world_size=world_size,
+        generate_splits=generate_splits, split_options=split_options, split=split,
+        metadata_root=config["data"].get("metadata_root"), input_channels=model.get("input_channels", 3),
+        input_mode=mode, ground_truth_history=training and mode == GRAY3_HEATMAP,
+        temporal_history_count=len(heatmap_history_weights(model)),
+        singleton_moving_crops=training and recipe.get("singleton_moving_crops", False),
+        native_random_crop=training and recipe.get("native_random_crop", False),
+        native_random_crop_probability=recipe.get("native_random_crop_probability", 1.0),
     )
 
 
@@ -179,21 +233,40 @@ def seed_process(seed):
     torch.manual_seed(seed)
 
 
-def train_epoch(network, tasks, optimizer, scaler, loader, device, precision, world_size, epoch):
+def _batch_inputs(model, batch, device, *, weights=HEATMAP_WEIGHTS):
+    if model.input_mode == GRAY3_HEATMAP:
+        inputs = temporal_batch_inputs(model, batch, weights=weights)
+        batch["images"] = inputs[:, :3]
+        return inputs
+    batch["images"] = batch["images"].to(device, non_blocking=device.type == "cuda")
+    return batch["images"]
+
+
+def _training_batch_inputs(model, tasks, batch, device, *, weights=HEATMAP_WEIGHTS):
+    if model.input_mode != GRAY3_HEATMAP:
+        return _batch_inputs(model, batch, device)
+    batch["images"] = batch["images"].to(device, non_blocking=device.type == "cuda")
+    return ground_truth_batch_inputs(
+        batch, heatmap_stride=model.heatmap_stride, diameter_scale=tasks.heatmap_loss.diameter_scale, weights=weights,
+    )
+
+
+def train_epoch(network, tasks, optimizer, scaler, loader, device, precision, world_size, epoch, *, weights=HEATMAP_WEIGHTS):
     network.train()
     optimizer.train()
+    model = network.module if isinstance(network, DistributedDataParallel) else network
     sums = {}
     images_seen = 0
     for step, batch in enumerate(loader, start=1):
-        batch["images"] = batch["images"].to(device, non_blocking=device.type == "cuda")
-        count = len(batch["images"])
         optimizer.zero_grad(set_to_none=True)
+        inputs = _training_batch_inputs(model, tasks, batch, device, weights=weights)
+        count = len(inputs)
         amp = nullcontext()
         if precision != "fp32":
             dtype = torch.bfloat16 if precision == "bf16" else torch.float16
             amp = torch.autocast(device_type="cuda", dtype=dtype)
         with amp:
-            total, components = tasks.loss(network(batch["images"], mode="train"), batch)
+            total, components = tasks.loss(network(inputs, mode="train"), batch)
         invalid = (~torch.isfinite(total.detach())).to(torch.int32)
         if world_size > 1:
             dist.all_reduce(invalid, op=dist.ReduceOp.MAX)
@@ -219,12 +292,11 @@ def train_epoch(network, tasks, optimizer, scaler, loader, device, precision, wo
 
 
 @torch.no_grad()
-def evaluate(model, tasks, loader, device):
+def evaluate(model, tasks, loader, device, *, weights=HEATMAP_WEIGHTS):
     model.eval()
     metrics = tasks.metrics()
     for batch in loader:
-        batch["images"] = batch["images"].to(device, non_blocking=device.type == "cuda")
-        outputs = model(batch["images"], mode="predict")
+        outputs = model(_batch_inputs(model, batch, device, weights=weights), mode="predict")
         metrics.update(outputs, batch)
     return metrics.compute()
 
@@ -247,7 +319,7 @@ def restore_batchnorm(model, buffers):
 
 
 @torch.no_grad()
-def calibrate_batchnorm(model, loader, buffers, device, batches):
+def calibrate_batchnorm(model, loader, buffers, device, batches, *, weights=HEATMAP_WEIGHTS):
     if not buffers or not batches:
         return
     model.eval()
@@ -260,7 +332,7 @@ def calibrate_batchnorm(model, loader, buffers, device, batches):
             module.momentum = None
             module.train()
         for batch in islice(loader, batches):
-            model(batch["images"].to(device), mode="predict")
+            model(_batch_inputs(model, batch, device, weights=weights), mode="predict")
     finally:
         for module, value in zip(calibrating, momentum, strict=True):
             module.momentum = value
@@ -283,13 +355,13 @@ def describe_accelerators(device, world_size):
 
 
 def validate_restart(checkpoint, manifest, root, config, directory):
-    for field in ("world_size", "device_type", "dataset_version", "run_id"):
+    for field in ("world_size", "device_type", "run_id"):
         if checkpoint[field] != manifest[field]:
             raise ValueError(f"Cannot resume with a different {field}")
-    if checkpoint["config"] != config or checkpoint["split_hashes"] != split_hashes(directory):
-        raise ValueError("Experiment config or split lists were edited. Start a new run with --init-from")
     if checkpoint["code_revision"] and manifest["code_revision"] != checkpoint["code_revision"]:
         raise ValueError("Resume requires the recorded code revision")
+    if checkpoint["config"] != config or checkpoint["split_hashes"] != split_hashes(directory):
+        raise ValueError("Experiment config or split lists were edited. Start a new run with --init-from")
     if not root.is_dir():
         raise ValueError(f"Missing dataset root: {root}")
 
@@ -303,15 +375,18 @@ def write_epoch_scalars(writer, row):
     writer.flush()
 
 
-def run_training(args, directory, config, root, device, rank, world_size, manifest, saved):
+def run_training(args, directory, config, root, device, rank, world_size, manifest, saved, train_loader):
     recipe = config["training"]
+    weights = heatmap_history_weights(config["model"])
     validate_config(recipe, device)
     seed_process(recipe["seed"] + rank)
     model = build_model(config).to(device)
     if not args.resume and args.pretrained:
         model.load_pretrained(args.pretrained)
     if not args.resume and args.init_from:
-        model.load_state_dict(load_checkpoint(args.init_from)["model"], strict=True)
+        warm_start = load_checkpoint(args.init_from)
+        model.load_apollo_weights(warm_start["model"], source_settings=warm_start.get("config", {}).get("model"))
+        del warm_start
     tasks = build_tasks(config, model)
     optimizer = AdamWScheduleFree(
         model.parameters(), lr=recipe["lr"], weight_decay=recipe["weight_decay"],
@@ -350,8 +425,6 @@ def run_training(args, directory, config, root, device, rank, world_size, manife
             write_epoch_scalars(summary, rows[-1])
         start_epoch, global_step = manifest["epoch"], manifest["global_step"]
         latest = min(recipe["epochs"], args.stop_after_epoch or recipe["epochs"])
-        train_loader = make_loader(config, directory, root, "train", rank=rank, world_size=world_size,
-                                   training=True)
         val_loader = make_loader(config, directory, root, "val") if rank == 0 else None
         calibration_loader = make_loader(config, directory, root, "train") if rank == 0 else None
         if saved is None:
@@ -366,41 +439,54 @@ def run_training(args, directory, config, root, device, rank, world_size, manife
             if world_size > 1:
                 dist.barrier()
         for epoch in range(start_epoch + 1, latest + 1):
+            epoch_started = perf_counter()
             set_loader_epoch(train_loader, recipe["seed"] + epoch)
             train_stats = train_epoch(network, tasks, optimizer, scaler, train_loader, device,
-                                      recipe["precision"], world_size, epoch)
+                                      recipe["precision"], world_size, epoch, weights=weights)
+            train_finished = perf_counter()
             global_step += len(train_loader)
             tasks.advance_epoch()
             optimizer.eval()
             if rank == 0:
                 train_bn = batchnorm_buffers(model)
-                calibrate_batchnorm(model, calibration_loader, train_bn, device, recipe["bn_calibration_batches"])
-                validation = evaluate(model, tasks, val_loader, device)
+                calibrate_batchnorm(
+                    model, calibration_loader, train_bn, device, recipe["bn_calibration_batches"], weights=weights,
+                )
+                if device.type == "cuda":
+                    torch.cuda.synchronize(device)
+                calibration_finished = perf_counter()
+                validation = evaluate(model, tasks, val_loader, device, weights=weights)
+                validation_finished = perf_counter()
             rng = gather_rng(device, rank, world_size)
             manifest.update(epoch=epoch, global_step=global_step, updated_at=utc_now())
             if rank == 0:
-                metric = validation.get(recipe["selection_metric"])
+                metric = validation.get(BEST_METRIC)
                 if metric is None or not math.isfinite(metric):
-                    raise ValueError(f"Validation did not produce a finite {recipe['selection_metric']}")
+                    raise ValueError(f"Validation did not produce a finite {BEST_METRIC}")
                 previous = manifest["best_score"]
-                better = previous is None or (metric > previous if recipe["selection_mode"] == "max"
-                                               else metric < previous)
+                better = previous is None or metric > previous
                 if better:
                     manifest.update(best_score=metric, best_epoch=epoch)
                 group = optimizer.param_groups[0]
+                timing = {"train_s": train_finished - epoch_started,
+                          "calibration_s": calibration_finished - train_finished,
+                          "validation_s": validation_finished - calibration_finished}
                 row = {"epoch": epoch, "global_step": global_step, "train": train_stats, "val": validation,
-                       "lr": float(group.get("scheduled_lr", group["lr"]))}
+                       "lr": float(group.get("scheduled_lr", group["lr"])), "timing": timing}
                 state = checkpoint_state(model, optimizer, tasks, scaler, manifest, config, hashes, rng, train_bn, row)
+                checkpoint_started = perf_counter()
                 save_checkpoint(checkpoint_path, state)
                 if better:
                     save_checkpoint(best_path, {key: state[key] for key in BEST_KEYS})
                 del state
+                timing["checkpoint_s"] = perf_counter() - checkpoint_started
+                timing["total_s"] = perf_counter() - epoch_started
                 restore_batchnorm(model, train_bn)
                 rows.append(row)
                 write_metrics(directory, rows)
                 write_epoch_scalars(summary, row)
                 write_json(directory / "run.json", manifest)
-                LOGGER.info("Epoch %s complete. %s=%.5f, best epoch=%s", epoch, recipe["selection_metric"],
+                LOGGER.info("Epoch %s complete. %s=%.5f, best epoch=%s", epoch, BEST_METRIC,
                             metric, manifest["best_epoch"])
             if world_size > 1:
                 dist.barrier()
@@ -412,7 +498,7 @@ def checkpoint_state(model, optimizer, tasks, scaler, manifest, config, hashes, 
                 "world_size", "device_type")
     return {
         **{field: manifest[field] for field in identity},
-        "model": model.state_dict(), "config": config, "selection_metric": config["training"]["selection_metric"],
+        "model": model.state_dict(), "config": config, "selection_metric": BEST_METRIC,
         "optimizer": optimizer.state_dict(), "tasks": tasks.state_dict(), "scaler": scaler.state_dict(),
         "training_bn": train_bn, "rng": rng, "split_hashes": hashes, "metrics": row,
     }
@@ -430,12 +516,13 @@ def main():
         lock = lock_experiment(directory) if rank == 0 else nullcontext()
         with lock:
             config, root = resolve_config(args, directory)
-            if not args.resume and (directory / "config.yml").exists():
+            if rank == 0 and not args.resume and (directory / "config.yml").exists():
                 raise ValueError(f"Experiment already exists: {directory}. Use --resume or a new run ID")
             saved = load_checkpoint(directory / "last_checkpoint.pt") if args.resume else None
+            dataset_version = saved["dataset_version"] if saved else args.dataset_version or root.name
             manifest = {
                 "status": "running", "run_id": directory.name, "code_revision": code_revision(),
-                "dataset_version": config["data"]["dataset_version"], "dataset_root": str(root),
+                "dataset_version": dataset_version, "dataset_root": str(root),
                 "datasets": config["data"]["datasets"], "device_type": device.type,
                 "accelerators": describe_accelerators(device, world_size), "world_size": world_size,
                 "batch_size_per_process": config["training"]["batch_size"], "updated_at": utc_now(),
@@ -450,12 +537,16 @@ def main():
                 LOGGER.info("Run %s on %s with %s process(es)", directory.name, device, world_size)
                 write_json(directory / "run.json", manifest)
             try:
+                train_loader = None
                 if rank == 0 and not args.resume:
-                    initialize_artifacts(args, directory, config, root)
+                    train_loader = initialize_artifacts(args, directory, config, root, world_size)
                 if world_size > 1:
                     dist.barrier()
+                if train_loader is None:
+                    train_loader = make_loader(config, directory, root, "train", rank=rank, world_size=world_size,
+                                               training=True)
                 manifest["status"] = run_training(args, directory, config, root, device, rank, world_size,
-                                                  manifest, saved)
+                                                  manifest, saved, train_loader)
             except BaseException as error:
                 manifest["status"] = "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
                 manifest["error"] = str(error)

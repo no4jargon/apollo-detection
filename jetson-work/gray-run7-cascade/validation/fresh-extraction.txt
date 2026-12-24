@@ -1,0 +1,1 @@
+PASS: fresh extraction, 43 payload checksums, three graph hashes, launchers, default crop mode, geometry regression, both crop modes on all 13 images and all held-out detection counts. CPU FP32.

@@ -1,0 +1,25 @@
+{
+  "backend": "ONNX Runtime CPU FP32",
+  "score_cutoff": 0.5,
+  "match_iou": 0.5,
+  "nms_iou": 0.65,
+  "split": "Apollo test / ARD-MAV",
+  "small": {
+    "frames": 12,
+    "reference_objects": 12,
+    "detections": 16,
+    "matched": 7,
+    "false_positives": 9,
+    "misses": 5,
+    "centers_in_proposals": 7
+  },
+  "fit": {
+    "frames": 12,
+    "reference_objects": 12,
+    "detections": 24,
+    "matched": 7,
+    "false_positives": 17,
+    "misses": 5,
+    "centers_in_proposals": 7
+  }
+}

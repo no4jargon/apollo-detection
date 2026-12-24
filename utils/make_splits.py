@@ -1,22 +1,27 @@
-"""Write recording-disjoint Apollo split lists from the existing optical export."""
+"""Write train and validation lists without splitting sequences."""
 
 import argparse
 from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal
+import fcntl
 import json
 import logging
 import math
+import os
 from pathlib import Path, PurePosixPath
 import random
+from shutil import copy2
 from tempfile import TemporaryDirectory
 
-from dataloader import FRAME_NAME, IMAGE_EXTENSIONS, canonical_image_path, label_path, read_split
+from dataloader import read_split
+from utils.dataset_layout import DatasetLayout, FRAME_NAME, IMAGE_EXTENSIONS, canonical_image_path, label_path
 
 
 LOGGER = logging.getLogger("apollo.splits")
-TINY_BOX_WIDTH = 0.01
-SPLITS = ("train", "val", "test")
+LEGACY_TINY_BOX_PERCENT = 1.0
+SPLITS = ("train", "val")
 RECORDING_FIELDS = {
     # Several AOD-4 export sequences may come from one YouTube recording.
     "AOD-4": ("source", "session_id"),
@@ -36,7 +41,7 @@ SUPPORTED_DATASETS = {*RECORDING_FIELDS, *SOURCE_WITHOUT_RECORDINGS, "avid"}
 class Frame:
     image: str
     group: str
-    official_test: bool
+    official_holdout: bool
 
 
 def _canonical_image_files(directory, pattern):
@@ -49,7 +54,16 @@ def _sequence_of(image):
     return PurePosixPath(image).parent
 
 
-def _has_majority_tiny_boxes(annotation_file):
+def _tiny_box_width_fraction(percentage):
+    if isinstance(percentage, bool):
+        percentage = LEGACY_TINY_BOX_PERCENT if percentage else 0
+    if type(percentage) not in (int, float) or not 0 <= percentage <= 100:
+        raise ValueError("exclude_tiny_box_sequences must be a percentage between 0 and 100")
+    # Scale in decimal so boxes exactly at the configured cutoff stay outside the count.
+    return float(Decimal(str(percentage)).scaleb(-2))
+
+
+def _has_majority_tiny_boxes(annotation_file, width_fraction):
     try:
         objects = json.loads(annotation_file.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -66,23 +80,24 @@ def _has_majority_tiny_boxes(annotation_file):
             raise ValueError(f"Invalid {key} bounding box in {annotation_file}") from error
         if type(width) not in (int, float) or not math.isfinite(width) or not 0 < width <= 1:
             raise ValueError(f"Invalid {key} normalized bounding-box width in {annotation_file}: {width!r}")
-        tiny_boxes += width < TINY_BOX_WIDTH
+        tiny_boxes += width < width_fraction
     return tiny_boxes * 2 > len(objects)
 
 
-def _excluded_tiny_box_sequences(data_root, images):
+def _excluded_tiny_box_sequences(data_root, images, width_fraction):
     excluded = set()
     for sequence in sorted({_sequence_of(image) for image in images}):
         annotated = qualifying = 0
         for path in _canonical_image_files(data_root / sequence, "frame*.*"):
-            result = _has_majority_tiny_boxes(label_path(data_root, path.relative_to(data_root).as_posix()))
+            annotation = label_path(data_root, path.relative_to(data_root).as_posix())
+            result = _has_majority_tiny_boxes(annotation, width_fraction)
             if result is not None:
                 annotated += 1
                 qualifying += result
         if qualifying * 2 > annotated:
             excluded.add(sequence)
-            LOGGER.info("Excluded %s: %d/%d annotated frames have a majority of boxes under 1%% width",
-                        sequence, qualifying, annotated)
+            LOGGER.debug("Excluded %s: %d/%d annotated frames have a majority of boxes under %g%% width",
+                         sequence, qualifying, annotated, width_fraction * 100)
     return excluded
 
 
@@ -128,69 +143,70 @@ def _provenance(dataset, metadata_root):
                 if len(parts) == 3 and parts[1] == "variants":
                     continue
                 image = canonical_image_path(f"images/{dataset}/{relative}").as_posix()
-                group, official_test = _recording(dataset, row)
+                group, official_holdout = _recording(dataset, row)
             except (ValueError, TypeError, AttributeError) as error:
                 raise ValueError(f"{metadata}:{line_number}: {error}") from error
-            frame = Frame(image, group, official_test)
+            frame = Frame(image, group, official_holdout)
             if indexed.setdefault(image, frame) != frame:
                 raise ValueError(f"Conflicting provenance for {image} in {metadata}")
     return indexed
 
 
-def _frames(data_root, dataset, metadata_root, supplied):
-    indexed = _provenance(dataset, metadata_root)
+def _frames(layout, dataset, *, include_avid_holdout=False):
+    indexed = _provenance(dataset, layout.metadata_root)
     groups = defaultdict(list)
     source_assignments = defaultdict(set)
     available = set()
     seen = set()
     unannotated = 0
-    for path in _canonical_image_files(data_root / "images" / dataset, "*/frame*.*"):
-        relative = path.relative_to(data_root).as_posix()
+    holdout = 0
+    for path in _canonical_image_files(layout.train_images / dataset, "*/frame*.*"):
+        relative = path.relative_to(layout.root).as_posix()
         stem = PurePosixPath(relative).with_suffix("")
         if stem in seen:
             raise ValueError(f"Multiple canonical images for frame {stem}. Put alternatives in variants/.")
         seen.add(stem)
-        available.add(relative)
-        if relative not in indexed:
+        original = layout.original_image(relative)
+        available.add(original)
+        if original not in indexed:
             raise ValueError(f"Missing original-recording provenance for {relative}")
-        frame = indexed[relative]
-        source_assignments[frame.group].add(frame.official_test)
-        if label_path(data_root, relative).is_file():
-            groups[frame.group].append(frame)
+        frame = indexed[original]
+        source_assignments[frame.group].add(frame.official_holdout)
+        if frame.official_holdout and not include_avid_holdout:
+            holdout += 1
+        elif label_path(layout.root, relative).is_file():
+            groups[frame.group].append(Frame(relative, frame.group, frame.official_holdout))
         else:
             unannotated += 1
-    if not groups:
-        raise ValueError(f"No canonical labeled frames for dataset {dataset}")
-    if len(indexed) != len(available):
-        LOGGER.warning("%s: skipped %d provenance rows without published images", dataset, len(indexed.keys() - available))
-    if unannotated:
-        LOGGER.info("%s: skipped %d frames without source labels", dataset, unannotated)
-    if dataset in SOURCE_WITHOUT_RECORDINGS:
-        LOGGER.warning("%s has no verified recording IDs. Its published frames stay together.", dataset)
     if {False, True} in source_assignments.values():
-        raise ValueError(f"{dataset} shares an original recording across its official train and test assignments")
-    official_test_groups = {group for group, flags in source_assignments.items() if flags == {True}}
-    if dataset == "avid" and not official_test_groups:
-        raise ValueError("The selected AVID export has no verified official validation recordings for test")
-    supplied_groups = {indexed[image].group for image in supplied & available}
-    return groups, supplied_groups, official_test_groups
+        raise ValueError(f"{dataset} shares an original recording across its official train and holdout assignments")
+    if len(indexed) != len(available):
+        moved_to_test = {old.as_posix() for old, current in layout.published.items() if current.parts[0] == "test"}
+        missing = indexed.keys() - available - moved_to_test
+        if missing:
+            LOGGER.warning("%s: skipped %d provenance rows without published images", dataset, len(missing))
+    return groups, len(available), unannotated, holdout
 
 
-def validate_splits(data_root, lists, *, metadata_root=None, exclude_tiny_box_sequences=False):
-    """Validate supplied lists in place and return their ordered relative paths."""
-    if type(exclude_tiny_box_sequences) is not bool:
-        raise ValueError("exclude_tiny_box_sequences must be a boolean")
-    data_root = Path(data_root).absolute()
-    metadata_root = Path(metadata_root) if metadata_root else data_root.with_name(f"{data_root.name}_metadata")
+def validate_splits(data_root, lists, *, metadata_root=None, exclude_tiny_box_sequences=0,
+                    include_avid_holdout=False):
+    """Validate train/val in place, ignoring any legacy test list in a directory."""
+    width_fraction = _tiny_box_width_fraction(exclude_tiny_box_sequences)
+    layout = DatasetLayout(data_root, metadata_root)
+    data_root = layout.root
+    metadata_root = layout.metadata_root
     if not isinstance(lists, Mapping):
         lists = {split: Path(lists) / f"{split}.txt" for split in SPLITS}
     if set(lists) != set(SPLITS):
-        raise ValueError("Provide exactly one list for each of train, val, and test")
-    original_paths = {split: read_split(data_root, lists[split]) for split in SPLITS}
+        raise ValueError("Provide exactly one train list and one val list")
+    original_paths = {
+        split: read_split(data_root, lists[split], split=split, metadata_root=metadata_root) for split in SPLITS
+    }
     paths = original_paths.copy()
     excluded = set()
-    if exclude_tiny_box_sequences:
-        excluded = _excluded_tiny_box_sequences(data_root, (image for images in paths.values() for image in images))
+    if width_fraction:
+        images = (image for entries in paths.values() for image in entries)
+        excluded = _excluded_tiny_box_sequences(data_root, images, width_fraction)
         for split, images in paths.items():
             kept = [image for image in images if _sequence_of(image) not in excluded]
             if not kept:
@@ -198,12 +214,13 @@ def validate_splits(data_root, lists, *, metadata_root=None, exclude_tiny_box_se
             if len(kept) != len(images):
                 LOGGER.info("%s: excluded %d listed frames from tiny-box sequences", split, len(images) - len(kept))
             paths[split] = kept
-    datasets = {PurePosixPath(image).parts[1] for images in original_paths.values() for image in images}
+    datasets = {PurePosixPath(image).parts[-3] for images in original_paths.values() for image in images}
     indexed = {
         dataset: _provenance(dataset, metadata_root)
         for dataset in sorted(datasets & SUPPORTED_DATASETS)
         if (metadata_root / dataset / "provenance.jsonl").is_file()
     }
+    avid_holdout = {frame.group for frame in indexed.get("avid", {}).values() if frame.official_holdout}
     split_by_frame = {}
     split_by_group = {}
     missing_recordings = Counter()
@@ -211,19 +228,19 @@ def validate_splits(data_root, lists, *, metadata_root=None, exclude_tiny_box_se
     for split, images in original_paths.items():
         for image in images:
             relative = PurePosixPath(image)
-            _, dataset, sequence, _ = relative.parts
+            dataset, sequence, _ = relative.parts[-3:]
             frame_key = relative.with_suffix("")
             if split_by_frame.setdefault(frame_key, split) != split:
                 raise ValueError(f"Frame {image} appears in both {split_by_frame[frame_key]} and {split}")
             # Keep exported sequences intact even when some provenance rows are missing.
             groups = [("export sequence", sequence)]
-            frame = indexed.get(dataset, {}).get(image)
+            frame = indexed.get(dataset, {}).get(layout.original_image(image))
             if frame is None:
                 missing_recordings[dataset] += 1
             else:
                 groups.append(("source group", frame.group))
-                if frame.official_test and split != "test":
-                    raise ValueError(f"Official AVID holdout frame {image} belongs in test, found in {split}")
+                if not include_avid_holdout and dataset == "avid" and frame.group in avid_holdout:
+                    raise ValueError(f"Official AVID holdout frame {image} must stay outside train and val, found in {split}")
             for kind, group in groups:
                 other_split, other_image = split_by_group.setdefault((dataset, kind, group), (split, image))
                 if other_split != split:
@@ -251,28 +268,39 @@ def _frame_order(frame):
     return path.parent.as_posix(), int(path.stem.removeprefix("frame"))
 
 
-def _assign(groups, *, dataset, supplied, supplied_groups, official_groups, seed, test_seed, val_fraction,
-            test_fraction):
-    official = official_groups & groups.keys()
-    manual = supplied_groups & groups.keys()
-    test = official | manual
-    available = set(groups) - test
-    if test_fraction is not None and dataset != "avid" and len(available) >= 3:
-        test_count = min(len(available) - 2, max(1, round(len(available) * test_fraction)))
-        test = _sample_groups(available, test_count, f"{test_seed}:{dataset}:test")
-        available -= test
-    val_count = min(len(available) - 1, max(1, round(len(available) * val_fraction))) if available else 0
-    val = _sample_groups(available, val_count, f"{seed}:{dataset}:val")
-    result = {"train": {}, "val": {}, "test": {}}
+def _keep_sequences_together(groups):
+    """Join groups that share a published sequence before assigning either split."""
+    parents = {group: group for group in groups}
+
+    def root(group):
+        while parents[group] != group:
+            parents[group] = parents[parents[group]]
+            group = parents[group]
+        return group
+
+    sequence_groups = {}
     for group, frames in groups.items():
-        if group in test:
-            split = "test"
-            if group in manual and group not in official:
-                frames = [frame for frame in frames if frame.image in supplied]
-        else:
-            split = "val" if group in val else "train"
-        if frames:
-            result[split][(dataset, group)] = sorted(frames, key=_frame_order)
+        for frame in frames:
+            sequence = frame.image.rsplit("/", 1)[0]
+            first_group = sequence_groups.setdefault(sequence, group)
+            if first_group != group:
+                first, second = sorted((root(first_group), root(group)))
+                parents[second] = first
+
+    combined = defaultdict(list)
+    for group, frames in groups.items():
+        combined[root(group)].extend(frames)
+    return combined
+
+
+def _assign(groups, *, dataset, seed, val_fraction):
+    groups = _keep_sequences_together(groups)
+    val_count = min(len(groups) - 1, max(1, round(len(groups) * val_fraction))) if groups else 0
+    val = _sample_groups(groups, val_count, f"{seed}:{dataset}:val")
+    result = {split: {} for split in SPLITS}
+    for group, frames in groups.items():
+        split = "val" if group in val else "train"
+        result[split][(dataset, group)] = sorted(frames, key=_frame_order)
     return result
 
 
@@ -291,87 +319,106 @@ def _selection(groups, *, split, seed, max_groups, max_frames):
 
 def _write_lists(output_dir, contents):
     paths = {split: output_dir / f"{split}.txt" for split in SPLITS}
-    for split, path in paths.items():
-        if path.exists() and path.read_text(encoding="utf-8") != contents[split]:
-            raise FileExistsError(f"{path} already has different splits. Use a new experiment directory.")
     output_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".splits-", dir=output_dir) as temporary:
+        staging = Path(temporary)
         for split, path in paths.items():
-            if not path.exists():
-                staged = Path(temporary) / path.name
-                staged.write_text(contents[split], encoding="utf-8")
-                staged.replace(path)
+            (staging / path.name).write_text(contents[split], encoding="utf-8")
+
+        directory = os.open(output_dir, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX)
+            backups = {}
+            for path in paths.values():
+                if path.exists() or path.is_symlink():
+                    backups[path] = staging / f"previous-{path.name}"
+                    copy2(path, backups[path], follow_symlinks=False)
+
+            replaced = []
+            try:
+                for path in paths.values():
+                    (staging / path.name).replace(path)
+                    replaced.append(path)
+            except OSError:
+                for path in replaced:
+                    if path in backups:
+                        backups[path].replace(path)
+                    else:
+                        path.unlink()
+                raise
+        finally:
+            os.close(directory)
     return paths
 
 
 def make_splits(data_root, output_dir, *, metadata_root=None, datasets=None, seed=0, val_fraction=0.15,
-                test_fraction=0.2, test_seed=0, test_list=None, smoke_groups_per_split=None,
-                smoke_frames_per_group=None, exclude_tiny_box_sequences=False):
-    """Select train/validation by run seed, with fixed held-out source groups.
+                smoke_groups_per_split=None, smoke_frames_per_group=None, exclude_tiny_box_sequences=0,
+                include_avid_holdout=False):
+    """Select train and validation recordings by run seed.
 
-    AVID's official validation recordings are always held out. An explicit
-    test list replaces automatic test selection for the other datasets. Only
-    its listed frames are scored, and their entire recordings are reserved.
+    Reserve AVID's official validation recordings by default. With
+    include_avid_holdout, assign them alongside the other recordings.
     """
-    if not 0 < val_fraction < 1 or not 0 < test_fraction < 1:
-        raise ValueError("val_fraction and test_fraction must be between 0 and 1")
-    if type(exclude_tiny_box_sequences) is not bool:
-        raise ValueError("exclude_tiny_box_sequences must be a boolean")
+    if not 0 < val_fraction < 1:
+        raise ValueError("val_fraction must be between 0 and 1")
+    width_fraction = _tiny_box_width_fraction(exclude_tiny_box_sequences)
     for limit in (smoke_groups_per_split, smoke_frames_per_group):
         if limit is not None and (type(limit) is not int or limit < 1):
             raise ValueError("Smoke caps must be positive integers")
-    data_root = Path(data_root).absolute()
-    metadata_root = Path(metadata_root) if metadata_root else data_root.with_name(f"{data_root.name}_metadata")
-    available = {path.name for path in (data_root / "images").iterdir() if path.is_dir()}
+    layout = DatasetLayout(data_root, metadata_root)
+    data_root = layout.root
+    available = {path.name for path in layout.train_images.iterdir() if path.is_dir()}
     selected = sorted(available if datasets is None else set(datasets))
     if not selected or set(selected) - available:
-        raise ValueError(f"Select existing datasets under {data_root / 'images'}. Available: {', '.join(sorted(available))}")
-    supplied = set(read_split(data_root, test_list)) if test_list is not None else set()
+        raise ValueError(f"Select existing datasets under {layout.train_images}. Available: {', '.join(sorted(available))}")
+    LOGGER.info("Split seed %s, validation target %g%%%s", seed, val_fraction * 100,
+                ", including AVID official validation" if include_avid_holdout and "avid" in selected else "")
     partitions = {split: {} for split in SPLITS}
-    found = set()
+    dataset_counts = {}
     excluded = set()
     for dataset in selected:
-        groups, supplied_groups, official_groups = _frames(data_root, dataset, metadata_root, supplied)
-        found.update(frame.image for frames in groups.values() for frame in frames if frame.image in supplied)
-        if exclude_tiny_box_sequences:
-            excluded_sequences = _excluded_tiny_box_sequences(
-                data_root, (frame.image for frames in groups.values() for frame in frames),
-            )
+        groups, total, unannotated, holdout = _frames(
+            layout, dataset, include_avid_holdout=include_avid_holdout,
+        )
+        dataset_counts[dataset] = (total, unannotated, holdout)
+        if width_fraction and groups:
+            images = (frame.image for frames in groups.values() for frame in frames)
+            excluded_sequences = _excluded_tiny_box_sequences(data_root, images, width_fraction)
             excluded.update(excluded_sequences)
             filtered_groups = {
                 group: [frame for frame in frames if _sequence_of(frame.image) not in excluded_sequences]
                 for group, frames in groups.items()
             }
             groups = {group: frames for group, frames in filtered_groups.items() if frames}
-            if not groups:
-                LOGGER.info("%s: all sequences with labeled frames were excluded", dataset)
-                continue
-        assignment = _assign(
-            groups, dataset=dataset, supplied=supplied, supplied_groups=supplied_groups,
-            official_groups=official_groups, seed=seed, test_seed=test_seed, val_fraction=val_fraction,
-            test_fraction=test_fraction if test_list is None else None,
-        )
-        for split in SPLITS:
-            partitions[split].update(assignment[split])
-    removed_supplied = {image for image in supplied if _sequence_of(image) in excluded}
-    if removed_supplied:
-        LOGGER.info("Excluded %d supplied test frames from tiny-box sequences", len(removed_supplied))
-    if supplied - found - removed_supplied:
-        raise ValueError(
-            f"Test list must contain labeled frames from selected datasets: {min(supplied - found - removed_supplied)}"
-        )
+        assignment = _assign(groups, dataset=dataset, seed=seed, val_fraction=val_fraction)
+        for split, assigned in assignment.items():
+            partitions[split].update(assigned)
+    if smoke_groups_per_split is not None or smoke_frames_per_group is not None:
+        LOGGER.info("Smoke limits: %s groups per split, %s images per group",
+                    smoke_groups_per_split or "unlimited", smoke_frames_per_group or "unlimited")
     contents = {}
+    split_counts = {}
     for split, groups in partitions.items():
         frames = _selection(
-            groups, split=split, seed=test_seed if split == "test" else seed,
+            groups, split=split, seed=seed,
             max_groups=smoke_groups_per_split, max_frames=smoke_frames_per_group,
         )
         if not frames:
-            if exclude_tiny_box_sequences and excluded:
+            if width_fraction and excluded:
                 raise ValueError(f"No {split} frames remain after excluding tiny-box sequences")
-            raise ValueError(f"No {split} frames. Select datasets with more verified independent recording groups.")
+            raise ValueError(f"No {split} frames. Select datasets with more independent sequences.")
         contents[split] = "\n".join(frames) + "\n"
-        LOGGER.info("%s: %d selected frames, %d assigned recording groups", split, len(frames), len(groups))
+        counts = defaultdict(Counter)
+        for image in frames:
+            dataset, sequence, _ = PurePosixPath(image).parts[-3:]
+            counts[dataset][sequence] += 1
+        split_counts[split] = counts
+    for dataset, (total, unannotated, holdout) in dataset_counts.items():
+        train, val = split_counts["train"][dataset], split_counts["val"][dataset]
+        LOGGER.info("%s: total %d images; train %d images, %d seq; val %d images, %d seq%s%s",
+                    dataset, total, sum(train.values()), len(train), sum(val.values()), len(val),
+                    f"; {unannotated} unlabeled" if unannotated else "",
+                    f"; {holdout} reserved" if holdout else "")
     return _write_lists(Path(output_dir), contents)
 
 
@@ -380,17 +427,18 @@ def main():
     parser.add_argument("--data-root", type=Path, default=Path("data031226"))
     parser.add_argument("--metadata-root", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--output-dir", type=Path)
-    mode.add_argument("--validate-dir", type=Path, help="Check existing train.txt, val.txt, and test.txt in place")
+    mode.add_argument("--output-dir", type=Path, help="Write or replace train.txt and val.txt in this directory")
+    mode.add_argument("--validate-dir", type=Path, help="Check existing train.txt and val.txt in place")
     parser.add_argument("--datasets", nargs="+")
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--test-seed", type=int, default=0)
     parser.add_argument("--val-fraction", type=float, default=0.15)
-    parser.add_argument("--test-fraction", type=float, default=0.2)
-    parser.add_argument("--test-list", type=Path)
+    parser.add_argument("--include-avid-holdout", action="store_true",
+                        help="Allow AVID's official validation sequences in train and val")
     parser.add_argument("--smoke-groups-per-split", type=int)
     parser.add_argument("--smoke-frames-per-group", type=int)
-    parser.add_argument("--exclude-tiny-box-sequences", action="store_true")
+    parser.add_argument("--exclude-tiny-box-sequences", nargs="?", type=float, default=0,
+                        const=LEGACY_TINY_BOX_PERCENT, metavar="PERCENT",
+                        help="Box width threshold as a percentage of original image width (0 disables)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     validate_dir = vars(args).pop("validate_dir")
@@ -398,6 +446,7 @@ def main():
         paths = validate_splits(
             args.data_root, validate_dir, metadata_root=args.metadata_root,
             exclude_tiny_box_sequences=args.exclude_tiny_box_sequences,
+            include_avid_holdout=args.include_avid_holdout,
         )
         for split, images in paths.items():
             LOGGER.info("%s: validated %d listed frames", split, len(images))

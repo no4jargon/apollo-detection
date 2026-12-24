@@ -1,0 +1,1 @@
+Verified the repackaged Jetson handoff and all 13/13 CPU images for both modes. Target FPS pending an on-board run.

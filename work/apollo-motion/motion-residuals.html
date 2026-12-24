@@ -1,0 +1,141 @@
+<section id="apollo-motion-residuals" aria-label="Simulated frame differencing with camera motion">
+  <style>
+    #apollo-motion-residuals { display: grid; gap: calc(var(--font-size-base) * .65); }
+    #apollo-motion-residuals .motion-label { display: flex; justify-content: space-between; gap: .6em; }
+    #apollo-motion-residuals .motion-field { display: grid; gap: .2em; }
+    #apollo-motion-residuals .motion-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--font-size-base) * .65); }
+    #apollo-motion-residuals figure { margin: 0; min-width: 0; }
+    #apollo-motion-residuals figcaption { margin-bottom: .25em; }
+    #apollo-motion-residuals canvas { display: block; width: 100%; height: auto; }
+    #apollo-motion-residuals .motion-legend { display: flex; gap: 1em; flex-wrap: wrap; }
+    #apollo-motion-residuals .motion-bright { color: var(--viz-series-1); }
+    #apollo-motion-residuals .motion-dark { color: var(--viz-series-2); }
+    @media (max-width: 360px) {
+      #apollo-motion-residuals .motion-views { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+  <div class="viz-controls">
+    <label class="form-label motion-field">
+      <span class="motion-label">Camera shift <output data-shift-value class="tabular-nums">6 px</output></span>
+      <input class="form-range" data-shift type="range" min="0" max="12" value="6" aria-label="Camera shift">
+    </label>
+    <label class="form-label motion-field">
+      <span class="motion-label">Time between frames <output data-gap-value class="tabular-nums">0.6 s</output></span>
+      <input class="form-range" data-gap type="range" min="1" max="5" value="3" aria-label="Time between frames">
+    </label>
+  </div>
+  <div class="motion-views">
+    <figure>
+      <figcaption>Raw difference</figcaption>
+      <canvas data-raw width="120" height="70" role="img" aria-label="Brightness changes from the moving background and the object"></canvas>
+    </figure>
+    <figure>
+      <figcaption>After background alignment</figcaption>
+      <canvas data-aligned width="120" height="70" role="img" aria-label="Brightness changes at the old and new object positions after aligning the background"></canvas>
+    </figure>
+  </div>
+  <div class="motion-legend text-small">
+    <span><span aria-hidden="true" class="motion-bright">＋</span> Brighter now</span>
+    <span><span aria-hidden="true" class="motion-dark">−</span> Darker now</span>
+  </div>
+  <span data-feedback class="sr-only" aria-live="polite"></span>
+  <script>
+    (() => {
+      const root = document.getElementById('apollo-motion-residuals');
+      const shift = root.querySelector('[data-shift]');
+      const gap = root.querySelector('[data-gap]');
+      const shiftValue = root.querySelector('[data-shift-value]');
+      const gapValue = root.querySelector('[data-gap-value]');
+      const feedback = root.querySelector('[data-feedback]');
+      const raw = root.querySelector('[data-raw]').getContext('2d');
+      const aligned = root.querySelector('[data-aligned]').getContext('2d');
+      const swatch = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+
+      function color(variable) {
+        const value = getComputedStyle(root).getPropertyValue(variable).trim();
+        swatch.clearRect(0, 0, 1, 1);
+        swatch.fillStyle = value;
+        swatch.fillRect(0, 0, 1, 1);
+        return swatch.getImageData(0, 0, 1, 1).data;
+      }
+
+      function background(x, y) {
+        const ridge = 37 + 6 * Math.sin(x / 10) + 5 * Math.cos(x / 17);
+        const foreground = 50 + 7 * Math.sin(x / 7);
+        const ridgeShade = 0.24 / (1 + Math.exp(-(y - ridge) * 1.8));
+        const foregroundShade = 0.18 / (1 + Math.exp(-(y - foreground) * 1.6));
+        return 0.65 - ridgeShade - foregroundShade + 0.025 * Math.sin(x / 3 + y / 2);
+      }
+
+      function object(x, y, centerX) {
+        const distance = ((x - centerX) / 2.0) ** 2 + ((y - 25) / 1.65) ** 2;
+        return 0.72 * Math.exp(-distance / 2);
+      }
+
+      function draw(context, cameraShift, frameGap, colors) {
+        const { width, height } = context.canvas;
+        const image = context.createImageData(width, height);
+        const currentX = 63;
+        const previousX = currentX - 2.8 * frameGap;
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const previousSampleX = x + cameraShift;
+            const residual = background(x, y) + object(x, y, currentX)
+              - background(previousSampleX, y) - object(previousSampleX, y, previousX);
+            const amount = Math.min(1, Math.abs(residual) * 3.2);
+            const ink = residual >= 0 ? colors.brighter : colors.darker;
+            const offset = (y * width + x) * 4;
+            for (let channel = 0; channel < 3; channel++) {
+              image.data[offset + channel] = colors.zero[channel] * (1 - amount) + ink[channel] * amount;
+            }
+            image.data[offset + 3] = 255;
+          }
+        }
+        context.putImageData(image, 0, 0);
+      }
+
+      function render() {
+        const frameGap = Number(gap.value);
+        const cameraShift = Number(shift.value);
+        const seconds = (frameGap / 5).toFixed(1);
+        const colors = { zero: color('--muted'), brighter: color('--viz-series-1'), darker: color('--viz-series-2') };
+        shiftValue.value = `${cameraShift} px`;
+        gapValue.value = `${seconds} s`;
+        shift.setAttribute('aria-valuetext', `${cameraShift} pixels`);
+        gap.setAttribute('aria-valuetext', `${seconds} seconds`);
+        draw(raw, cameraShift, frameGap, colors);
+        draw(aligned, 0, frameGap, colors);
+      }
+
+      function applyState(state) {
+        if (!state?.privateContent) return;
+        const { shiftPixels, frameGap } = state.privateContent;
+        if (Number.isInteger(shiftPixels) && shiftPixels >= 0 && shiftPixels <= 12) shift.value = shiftPixels;
+        if (Number.isInteger(frameGap) && frameGap >= 1 && frameGap <= 5) gap.value = frameGap;
+        render();
+      }
+
+      function save() {
+        feedback.textContent = Number(shift.value)
+          ? 'The raw difference includes background changes. Aligned differences isolate the two object positions.'
+          : 'With a stationary camera, the raw and aligned differences match.';
+        window.openai?.setWidgetState?.({
+          modelContent: { cameraShiftPixels: Number(shift.value), frameIntervalSeconds: Number(gap.value) / 5 },
+          privateContent: { shiftPixels: Number(shift.value), frameGap: Number(gap.value) },
+        })?.catch(() => {});
+      }
+
+      for (const input of [shift, gap]) {
+        input.addEventListener('input', render);
+        input.addEventListener('change', save);
+      }
+      render();
+      applyState(window.openai?.widgetState);
+      window.addEventListener('openai:set_globals', (event) => {
+        applyState(event.detail?.globals?.widgetState);
+        render();
+      });
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+    })();
+  </script>
+</section>

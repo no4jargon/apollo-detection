@@ -17,6 +17,11 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
+if __package__:
+    from .dataset_layout import DatasetLayout
+else:
+    from dataset_layout import DatasetLayout
+
 
 REPO = Path(__file__).resolve().parents[1]
 CODE_FILES = (
@@ -27,7 +32,7 @@ CODE_DIRS = ("configs", "models", "tasks", "utils")
 CODE_SUFFIXES = {".py", ".yaml", ".yml", ".json", ".toml", ".sh"}
 SNAPSHOT = ".apollo-snapshot.json"
 REQUIRED_ARTIFACTS = {
-    "run.json", "config.yml", "train.txt", "val.txt", "test.txt", "metrics.jsonl",
+    "run.json", "config.yml", "train.txt", "val.txt", "metrics.jsonl",
     "train.log", "best_checkpoint.pt", "last_checkpoint.pt",
 }
 CHECKPOINTS = {"best_checkpoint.pt", "last_checkpoint.pt"}
@@ -62,10 +67,12 @@ def remote_exec(machine: str, *command: str) -> str:
 
 def code_paths() -> list[Path]:
     paths = [REPO / name for name in CODE_FILES if (REPO / name).is_file()]
+    review_assets = REPO / "utils" / "label_review"
     for directory in CODE_DIRS:
         paths.extend(
             path for path in (REPO / directory).rglob("*")
-            if path.is_file() and path.suffix in CODE_SUFFIXES
+            if path.is_file() and (path.suffix in CODE_SUFFIXES
+                                    or path.is_relative_to(review_assets) and path.suffix in {".css", ".html", ".js"})
             and all(not part.startswith(".") for part in path.relative_to(REPO).parts)
         )
     for path in paths:
@@ -196,7 +203,9 @@ def validate_paths(code: Path, data: Path, experiments: Path):
             raise ValueError("Keep datasets and experiments outside the code directory")
     if data.is_relative_to(experiments) or experiments.is_relative_to(data):
         raise ValueError("Keep datasets and experiments in separate directories")
-    for modality in ("images", "bounding_box_class"):
+    layout = DatasetLayout(data)
+    modalities = ("train/images", "train/bounding_box_classes") if layout.partitioned else ("images", "bounding_box_class")
+    for modality in modalities:
         if not (data / modality).is_dir():
             raise ValueError(f"Dataset directory is missing {modality}: {data}")
 
@@ -205,6 +214,7 @@ def trainer_overrides(args) -> list[str]:
     overrides = []
     for flag, value in (
         ("--metadata-root", args.metadata_root),
+        ("--splits", args.splits),
         ("--stop-after-epoch", args.stop_after_epoch),
         ("--init-from", args.init_from),
         ("--pretrained", args.pretrained),
@@ -407,6 +417,7 @@ def main() -> int:
             sub.add_argument("--dataset-version", type=identifier, required=True)
             sub.add_argument("--data-root", type=absolute_path, required=True)
             sub.add_argument("--metadata-root", type=absolute_path)
+            sub.add_argument("--splits", type=absolute_path, help="VM directory with the frozen train.txt and val.txt")
             sub.add_argument("--gpus", type=positive, required=True)
             sub.add_argument("--stop-after-epoch", type=positive)
             weights = sub.add_mutually_exclusive_group()
@@ -420,8 +431,8 @@ def main() -> int:
             sub.add_argument("--artifacts", action="store_true")
             sub.add_argument("--require-completed", action="store_true")
     args = parser.parse_args()
-    if getattr(args, "resume", False) and (args.metadata_root or args.init_from or args.pretrained):
-        parser.error("--resume uses the recorded metadata location and checkpoint")
+    if getattr(args, "resume", False) and (args.metadata_root or args.splits or args.init_from or args.pretrained):
+        parser.error("--resume uses the recorded metadata location, split lists, and checkpoint")
     if hasattr(args, "machine"):
         args.machine = str(args.machine)
     try:

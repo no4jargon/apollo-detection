@@ -1,62 +1,103 @@
 # Apollo Detection
 
-Train and inspect civilian airborne-object localization models. The first architecture ports AVID's YOLO26-P2 box/class head and Gaussian foreground heatmap.
+Civilian computer-vision pipeline for airborne object detection, tagging, localization, and tracking (`bird` vs. `non-bird`), targeting onboard deployment on **NVIDIA Jetson Orin Nano Super** (8 GB shared LPDDR5, JetPack 6.1 / TensorRT 10.3 FP16).
 
-## Start with a short run
+---
 
-Run from the checkout with Python 3.12 and uv. The repo reads the published optical dataset directly.
+## Repository Map
+
+| Directory / File | Role |
+| --- | --- |
+| [`models/`](models/), [`tasks/`](tasks/), [`configs/`](configs/) | Core YOLO26-P2 & DINOv3 `ConvNeXt-Tiny + YOLOX` architectures, box/class + stride-4 heatmap tasks, and Runs 1–8 YAML recipes |
+| [`train.py`](train.py), [`dataloader.py`](dataloader.py), [`run.py`](run.py), [`utils/`](utils/) | Runs 1–8 trainer (Schedule-Free AdamW, DDP, resume), interactive sample viewer, split utilities, browser test-label reviewer, JarvisLabs CLI helper, ONNX export, and multi-backbone Jetson sweep |
+| [`run9-jarvis/`](run9-jarvis/) | **Run 9** two-stage `1920×1216` paired AOT pipeline: data audit/cleanup/split (`prep/`), frozen `CamFlow` warp precompute + concurrent DDP `HRNet-W32` proposal / `HRNet-W48` crop trainers, evaluation, and ONNX export (`train/`) |
+| [`mode2_crop/`](mode2_crop/) | **Mode-2** single-frame `336×336` (`324×324` content + 6 px pad) dynamic-scale grayscale `ConvNeXt-Tiny + YOLOX` crop detector and ONNX exporter |
+| [`jetson-work/`](jetson-work/) | Target board runtime: decoupled C++17 / CUDA / TensorRT 10.3 module ([`apollo-detection/`](jetson-work/apollo-detection/README.md)), systems ICD ([`tracking-systems-handoff.md`](jetson-work/tracking-systems-handoff.md)), and Jetson benchmarks |
+| [`work/`](work/) | SAM 2.1 Tiny interactive video/sequence bounding-box labeler ([`Apollo-Drone-Labeler/`](work/Apollo-Drone-Labeler/README.md)) and motion-residual/parallax visualizers |
+| [`docs/`](docs/README.md) | Consolidated dataset EDA, 25-dataset ranking, lessons learned, core pipeline guide, and Run 9 / Mode-2 evaluation reports + charts |
+| [`tests/`](tests/) | Unit tests for dataset splits, tasks, encoders, temporal feedback, native/moving crops, label review, and ONNX/motion pipelines (69 Python tests + C++ core tests) |
+| [`MODEL_TRAINING.md`](MODEL_TRAINING.md) | Full chronological training ledger across Runs 1–9 and deployment trials |
+
+---
+
+## Training Evolution & Headline Results
+
+| Campaign | Architecture & Inputs | Dataset / Evaluation Scope | Key Verified Result |
+| --- | --- | --- | --- |
+| **Run 1** (`blend-heatmap-corrupt55`) | Large `YOLO26-P2` (`320×256` RGB, 55% simulated corruptions, `airborne`) | Reserved `AVID-C` benchmark (ep 6/12) | **87.84%** clean AP50, **66.63%** mean corrupted AP50 on 8–16 px targets |
+| **Run 2–3** (`v1-50`, `v1-train-only-100`) | `YOLO26-P2` (`640×512` RGB, `bird`/`nonbird`) | `v2` zero-overlap split (`67k` train / `10.4k` val) | **28.77%** val AP50 / **10.05%** test AP50 on Dec 5 holdout (`v1-train-only-100`) |
+| **Run 6** (`rgb-768x480-convnext-tiny-yolox`) | DINOv3 `ConvNeXt-Tiny` P2–P4 + YOLOX + nonbird heatmap (`768×480` RGB, 20% native crop) | `38,410` train / `5,603` val (ep 26/200) | **51.93%** val AP50 overall; **2.21%** source-res 8–16 px recall50 (motivated Run 9 full-res cascade) |
+| **Run 7** (`gray3-heatmap-768x480-convnext-tiny-yolox`) | Same as Run 6 with 4-ch `[gray(t-2..t), 75/25 prior]` | Same `38,410` / `5,603` split (ep 1/50) | **51.25%** val AP50; **19.55 FPS** live ROS end-to-end on Orin Nano Super |
+| **Run 9 v1** (`apollo-aot-paired-v1`) | Frozen `CamFlow` + `HRNet-W32` (`1920×1216` pair → `240×152` heatmap) + `HRNet-W48` (`3 × 512×512` crops) | Whole-recording 8-source split (`80,141` train / `9,590` val / **`11,384` held-out test**) | **`62.38%` test AP50** (`69.57%` recall, **`81.44%` precision**, `0.207` FP/fr @ `score >= 0.40`; `72.04%` sky / `49.76%` busy box AP50 @ `0.35`) |
+| **Run 9 W32 v2** (`w32-v2-run1`) | `SyncBatchNorm`, `BF16`, `batch_pairs=4/rank`; cleaned `AOD-4` empties, 640 shot-cut splits, `+20k` COCO `backgrounds/` | Seeded random Stage-1 sample (`seed=20261217`, **`1,000` test pairs / `1,321` GT** from `11,337` v2 `test`) | **`94.02%` Top-3 `@512`** (`v2_latest @166.7k`) & **`91.29%` Top-3 `@324`** (`+7.1` / `+10.5` pts vs `v1_best`); `<0.83%` H-FOV busy jumped `61.48%` → **`86.07%`** *(full v2 W32+W48 eval pending)* |
+| **Mode-2 Run 7** (`gray1-crop336-convnext-tiny-yolox-mode2`) | Single-frame `336×336` grayscale `ConvNeXt-Tiny + YOLOX` (`324×324` content + dynamic `324..1216` looming scale) | `4,096` deterministic test crops + **40 multi-frame test sequences (`9,342` frames)** | **`71.34%` test crop AP50** (`79.70%` sky / `56.18%` busy); **`77.85%` 1.0s causal lock survival** (`0.063%` H-FOV median bearing error) |
+
+---
+
+## EDA, Dataset Provenance & Evaluation Reports
+
+Start in [`docs/README.md`](docs/README.md) for the full documentation index:
+
+- **Dataset EDA & Ranking:** [`docs/eda/DATASET_SURVEY_AND_RANKING.md`](docs/eda/DATASET_SURVEY_AND_RANKING.md) & interactive [`docs/eda/dataset-ranking.html`](docs/eda/dataset-ranking.html)
+- **Engineering Lessons Learned:** [`docs/eda/LESSONS_LEARNED.md`](docs/eda/LESSONS_LEARNED.md)
+- **Run 9 Data Provenance, Split & Cleanup:** [`run9-jarvis/DATASET_PROVENANCE.md`](run9-jarvis/DATASET_PROVENANCE.md), [`run9-jarvis/MISLABEL_FINDINGS.md`](run9-jarvis/MISLABEL_FINDINGS.md), [`docs/eda/RUN9_SPLIT_REPORT.md`](docs/eda/RUN9_SPLIT_REPORT.md)
+- **Evaluation Reports & Charts:**
+  - [`docs/reports/run9-v1/RUN_9_REPORT.md`](docs/reports/run9-v1/RUN_9_REPORT.md) (Run 9 v1 training curves, `val` vs. held-out `test`, sky vs. busy, sequence table)
+  - [`docs/reports/run9-w32-v2/W32_V2_RANDOM_TEST_REPORT.md`](docs/reports/run9-w32-v2/W32_V2_RANDOM_TEST_REPORT.md) (W32 v2 vs. v1 seeded random `test` evaluation, spike forensics, and data-cleanup audits)
+  - [`docs/reports/mode2-run7/MODE2_RUN7_REPORT.md`](docs/reports/mode2-run7/MODE2_RUN7_REPORT.md) (Mode-2 `336×336` training curves, causal target-locked tracking, and bearing jitter analysis)
+
+---
+
+## Quickstart
+
+### 1. Core Python Environment & Unit Tests (Runs 1–8)
+Requires Python 3.12 and [`uv`](https://docs.astral.sh/uv/):
 
 ```sh
 uv sync --locked
+uv run --locked python -m unittest discover -s tests
+uv run --locked python dataloader.py
 uv run --locked python train.py --config configs/avid-smoke.yml \
   --experiment experiments/avid-smoke --datasets avid --device cpu
-uv run --locked python dataloader.py --view \
-  --config experiments/avid-smoke/config.yml \
-  --save experiments/avid-smoke/input-preview.png
-uv run --locked tensorboard --logdir experiments/avid-smoke/tensorboard
 ```
 
-Omit `--save` to open a window. Pass `--split train` to inspect augmented input. Space or N shows the next batch and Esc closes the view. The viewer and trainer iterate the same loader. Validation is the default view and uses the same spatial preparation as prediction. After fetching a JarvisLabs experiment, pass `--data-root` to point the viewer or predictor at the local dataset.
+See [`docs/guides/CORE_PIPELINE.md`](docs/guides/CORE_PIPELINE.md) for the full CLI guide (`dataloader.py --view`, `run.py`, `utils/make_splits.py`, `utils/review_labels.py`, `utils/export_onnx.py`) and [`JARVIS.md`](JARVIS.md) for cloud GPU runs via `utils/jarvis.py`.
 
-The smoke recipe trains the small YOLO26-P2 variant at native AVID resolution. The standard recipe uses the large variant. Both can start from random initialization, take an Apollo checkpoint with `--init-from`, or transfer matching detector weights from a trusted, local Ultralytics checkpoint with `--pretrained`. Set `model.image_size` to `[height, width]` in multiples of 32 for another run. The port reads one RGB frame and letterboxes it only when its size differs from the configured resolution.
+### 2. Run 9 Paired AOT Pipeline (`run9-jarvis/`)
+See [`RUN_9_ONBOARDING.md`](RUN_9_ONBOARDING.md) and [`run9-jarvis/MODULES.md`](run9-jarvis/MODULES.md) for full architecture and on-disk contracts. Key scripts:
+- **Data prep & v2 cleanup (`run9-jarvis/prep/`):** `audit.py`, `repair.py`, `labels.py`, `splits.py`, `build_attributes.py`, `clean_aod4_empties.py`, `split_shot_cuts.py`, `ingest_backgrounds.py`
+- **Training & evaluation (`run9-jarvis/train/`):**
+  - `precompute_warps.py` — GPU precomputation of CamFlow bottom-60%/central-90% affines (`warp-cache.jsonl`)
+  - `launch.py` / `trainers.py` — Concurrent DDP launcher (`--plan 3+1` or standalone `--model w32`)
+  - `eval_holdout_test.py` — Single-pass held-out `test` evaluation at `0.40` & `0.35` thresholds
+  - `eval_w32_v2_random_test.py` — Seeded Stage-1 `test` comparison (`seed=20261217`)
+  - `export_run9_onnx.py` — Fixed-shape ONNX export (`opset 17`, ORT parity check)
+- Override asset locations via environment variables: `APOLLO_W32_CKPT`, `APOLLO_W48_CKPT`, `CAMFLOW_REPO`, `CAMFLOW_CKPT`, `CAMFLOW_BASIS`, `APOLLO_TRAINABLE`, `APOLLO_PAIRS`, `APOLLO_OUT`.
 
-Use `--datasets avid ARD-MAV` or edit `data.datasets` to choose sources. Provide a class map in the recipe for added classes. The example maps the available source classes to one `airborne` class. Visit [JarvisLabs](JARVIS.md) for the Mac and SSH run workflows.
+### 3. Mode-2 `336×336` Crop Detector (`mode2_crop/`)
+- Train: `python -m mode2_crop.train_mode2 --help`
+- Export `gray-boxes-b1-small.onnx` & `gray-boxes-b3-small.onnx`: `python -m mode2_crop.export_mode2_onnx --help`
 
-## Splits and experiments
-
-`train.py` invokes the split utility for each new run. Adjust `split.seed` to change train/validation assignment. The held-out test split uses the source's official test group where supported (AVID uses the official validation release), otherwise `split.test_seed` controls a stable recording-level reservation. Source provenance is read from the existing metadata where available. Smoke limits apply after grouping. The generator keeps confirmed-negative JSONs and excludes missing annotations.
-
-Set `split.exclude_tiny_box_sequences: true` to exclude an exported sequence from all three splits when **more than half** of its annotated images each have **more than half** of their boxes narrower than **1% of the original image width**. Confirmed negatives count as annotated images with no tiny boxes. Missing labels are outside the denominator. Filtering uses the full sequence before smoke sampling. It is off by default. The split utility accepts the same rule with `--exclude-tiny-box-sequences`.
-
-You can generate or review the lists before training and pass their directory back with `--splits`.
+### 4. Jetson Orin Nano Super Runtime (`jetson-work/apollo-detection/`)
+Decoupled C++17 / CUDA / TensorRT 10.3 perception module implementing `PRE_LAUNCH_ACQUIRE` (Run 9 W32+W48 with IMU `3×3` warp) → `PAD_HANDOFF_VERIFY` → `LOCKED_MEASURED` / `LOCKED_COASTING` (Mode-2 dynamic crop ladder + ray Kalman filter). See [`jetson-work/tracking-systems-handoff.md`](jetson-work/tracking-systems-handoff.md) and [`jetson-work/apollo-detection/README.md`](jetson-work/apollo-detection/README.md).
 
 ```sh
-uv run --locked python -m utils.make_splits --help
-uv run --locked python train.py --config configs/avid.yml \
-  --splits /path/to/split-lists --experiment experiments/avid-01
+# Local CPU build & unit tests
+cmake -S jetson-work/apollo-detection -B jetson-work/apollo-detection/build
+cmake --build jetson-work/apollo-detection/build -j
+ctest --test-dir jetson-work/apollo-detection/build --output-on-failure
+
+# On Jetson Orin Nano Super (JetPack 6.1 / TRT 10.3)
+cmake -S . -B build -DAPOLLO_ENABLE_CUDA_TRT=ON && cmake --build build -j4
+./scripts/build_engines.sh
 ```
 
-The experiment snapshots `config.yml`, `train.txt`, `val.txt`, and `test.txt`. The lists contain one path under the dataset root per line. The same lists work wherever that root is mounted. `run.json` records the stable run ID, dataset version, code revision, device configuration, and completed progress. TensorBoard, `train.log`, and `metrics.jsonl` show what happened during training.
+### 5. Labeling & QA Tools
+- **Browser Test Label Reviewer:** `python3 -m utils.review_labels --data-root data031226`
+- **SAM 2.1 Video / Sequence Labeler:** [`work/Apollo-Drone-Labeler/README.md`](work/Apollo-Drone-Labeler/README.md)
 
-Training uses Schedule-Free AdamW. Model checkpoints contain the evaluation weights, with BatchNorm calibrated on training images. `last_checkpoint.pt` also contains optimizer, criterion, RNG, progress, original training BatchNorm state, and AMP scaler state. A restart resumes after the last completed epoch and may replay the unfinished epoch. Use the same code, device type, GPU count, and inputs.
+---
 
-```sh
-uv run --locked python train.py --resume experiments/avid-01
-```
+## Artifacts Outside Git
 
-`best_checkpoint.pt` defaults to the highest validation AP50 across object sizes. Validation also reports AP50 by bounding-box area as a percentage of the original image area: **under 1%**, **1–5%**, **5–10%**, **10–25%**, and **25% or larger**. Buckets with no ground truth have no AP value. Select a particular metric through `training.selection_metric`. Report the held-out test metrics separately after selection.
-
-## Predict and export
-
-```sh
-uv run --locked python run.py --experiment experiments/avid-smoke \
-  --source /path/to/image-or-folder-or-video --overlay
-uv run --locked python run.py --experiment experiments/avid-smoke \
-  --image-list /path/to/images.txt
-uv run --locked python run.py --experiment experiments/avid-smoke --split test
-uv run --locked python -m utils.export_onnx --experiment experiments/avid-smoke
-```
-
-Prediction files carry source image coordinates. For labeled splits, the predictor also scores the box and heatmap tasks. The ONNX script checks both `detections` and `heatmap` against PyTorch at the configured input size.
-
-The previous baseline source and artifacts are archived under `.legacy/`. Published images and labels remain in the original data folders.
+Raw datasets, training checkpoints (`.pt`, `.pth`, `.safetensors`), ONNX graphs (`.onnx`), TensorRT engines (`.engine`), deployment tarballs (`.tar.gz`), and showcase videos (`.mp4`) are excluded via [`.gitignore`](.gitignore). Checksums and verification receipts for exported models live in [`MODEL_TRAINING.md`](MODEL_TRAINING.md), [`jetson-work/apollo-detection/PACKAGE_MANIFEST.json`](jetson-work/apollo-detection/PACKAGE_MANIFEST.json), and each Jetson package's `SHA256SUMS`.

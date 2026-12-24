@@ -1,4 +1,4 @@
-"""Gaussian foreground supervision and metrics on the model's heatmap grid."""
+"""Gaussian foreground supervision and metrics for nonbird objects."""
 
 import math
 
@@ -33,13 +33,22 @@ def gaussian_heatmap_targets(
     return targets.unsqueeze(1)
 
 
+def _targets_from_packed(packed, batch_size, shape, image_shape, diameter_scale):
+    boxes, batch_indices = packed["bboxes"], packed["batch_idx"]
+    is_bird = packed.get("is_bird")
+    if is_bird is not None:
+        nonbird = (~is_bird).nonzero(as_tuple=True)[0]
+        boxes, batch_indices = boxes[nonbird], batch_indices[nonbird]
+    return gaussian_heatmap_targets(boxes, batch_indices, batch_size, shape, image_shape, diameter_scale)
+
+
 def targets_for_batch(batch, shape, diameter_scale=3.0):
-    """Build heatmap targets from the exact collated boxes shown by the loader."""
+    """Build heatmap targets for the nonbird objects in the collated batch."""
     from tasks.bounding_box_class import pack_targets
 
     packed, _ = pack_targets(batch)
-    return gaussian_heatmap_targets(
-        packed["bboxes"], packed["batch_idx"], len(batch["targets"]),
+    return _targets_from_packed(
+        packed, len(batch["targets"]),
         shape, batch["images"].shape[-2:], diameter_scale,
     )
 
@@ -54,8 +63,8 @@ class HeatmapLoss:
             raise ValueError("Heatmap positive_weight must be finite and nonnegative")
 
     def __call__(self, logits, packed, annotation_mask, image_shape):
-        target = gaussian_heatmap_targets(
-            packed["bboxes"], packed["batch_idx"], logits.shape[0],
+        target = _targets_from_packed(
+            packed, logits.shape[0],
             logits.shape[-2:], image_shape, self.diameter_scale,
         )
         weights = (1.0 + self.positive_weight * target) * annotation_mask[:, None, None, None]
@@ -79,8 +88,8 @@ class HeatmapMetrics:
         self.background_hits = 0
 
     def update(self, probabilities, packed, annotation_mask, image_shape):
-        target = gaussian_heatmap_targets(
-            packed["bboxes"], packed["batch_idx"], probabilities.shape[0],
+        target = _targets_from_packed(
+            packed, probabilities.shape[0],
             probabilities.shape[-2:], image_shape, self.diameter_scale,
         )
         annotated = annotation_mask[:, None, None, None]

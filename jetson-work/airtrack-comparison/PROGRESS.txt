@@ -1,0 +1,13 @@
+Verified 5 of 5 standalone Jetson archives.
+
+Each compressed archive passed its SHA-256 check. Every sealed member was read back and checked during assembly. All packages carry the same native 1920 x 1216 AOT pair and identical held-out images and annotations. Each has the models required for its own scenario. Native sources compiled for AArch64 Linux and the Orin CUDA target. The SSH transfer/return path and report generation were exercised with local fixtures. TensorRT plan generation and on-device measurements run on the engineer's Jetson.
+
+Local FP32 quality check, class-agnostic greedy IoU >= 0.50 and score >= 0.35
+Scenario             Archive   Matched   FP   GT centers in proposed windows
+w32-alone         172.2 MB     3/12     1    n/a
+w32-w48           417.5 MB     3/12     1      8
+gernet-w48        382.2 MB     3/12     2      8
+w32-dla           215.5 MB     2/12     1      8
+w32-half-w48      417.5 MB     3/12     2     11
+
+12 positive image pairs from three held-out ARD-MAV recordings. Coordinates in the full-resolution W32 proposals agreed exactly between the W48 and DLA-60 crop comparisons. These counts describe the bundled sample only.

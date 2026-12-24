@@ -1,0 +1,14 @@
+AGENT HANDOFF — APOLLO JETSON BENCHMARKS
+
+You have five independent archives. Use the engineer's connected Jetson Orin Nano Super. If you cannot identify or reach its SSH destination, ask the engineer to connect or give you the SSH alias.
+
+1. Extract each archive into its own directory. Follow its AGENTS.md. Run the five benchmarks one at a time, under the same board settings. Use ./run-on-jetson.sh on the board or ./run-on-jetson.sh user@jetson on the workstation. Every package contains its trained ONNX graphs, sample images and labels. Plans build on the target; matching plans are cached between packages.
+2. Return each airtrack_trt_benchmark.txt and its compressed evidence archive. Each report includes hardware and software, prepared-input speed and p50/p95/p99 for 1/2/3 slots, per-stage GPU timing, build flags and memory, power/temperatures/error counters, CPU/GPU smoke comparisons, conservation checks, and labeled held-out measurements.
+3. From any extracted package, pass the five RETURNED result archives to python3 compare-reports.py. Return its side-by-side throughput, latency, detection-count and crop-consistency table. Keep CPU reference results labeled separately. If a run fails, keep the incomplete report and its raw evidence; see recovery in AGENTS.md.
+
+Packages, in suggested order:
+apollo-w32-w48.tar.gz          Original full-resolution proposal + crop baseline
+apollo-w32-alone.tar.gz        W32 full-resolution detector, no crop pass
+apollo-w32-half-w48.tar.gz     W32 at 960x608, W48 on native 512x512 crops
+apollo-gernet-w48.tar.gz       GeRNet-M full-frame proposer + W48 crops
+apollo-w32-dla.tar.gz          W32 full-frame proposer + actual AOT DLA-60 crops

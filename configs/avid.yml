@@ -5,8 +5,6 @@ model:
   class_names: [airborne]
 data:
   root: data031226
-  metadata_root: data031226_metadata
-  dataset_version: data031226
   datasets: [avid]
   class_map:
     bird: airborne
@@ -18,10 +16,8 @@ data:
     UAV: airborne
 split:
   seed: 42
-  test_seed: 0
   val_fraction: 0.15
-  test_fraction: 0.20
-  exclude_tiny_box_sequences: false
+  exclude_tiny_box_sequences: 0
 training:
   epochs: 30
   batch_size: 4 # per process/GPU
@@ -32,10 +28,6 @@ training:
   weight_decay: 0.0005
   warmup_steps: 100
   bn_calibration_batches: 32
-  selection_metric: bbox/AP50
-  selection_mode: max
-  augmentation:
-    horizontal_flip: 0.5
 tasks:
   bounding_box_class:
     weight: 1.0

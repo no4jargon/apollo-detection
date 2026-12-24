@@ -1,0 +1,59 @@
+{
+  "dataset": "Amazon Airborne Object Tracking",
+  "source_split": "train3",
+  "sequence": "6c0ccc5e8b25406393e3891f23d85cd8",
+  "source_frames": [
+    3,
+    4
+  ],
+  "timestamps_ns": [
+    "1550740624006375662",
+    "1550740624156925851"
+  ],
+  "original_wh": [
+    2448,
+    2048
+  ],
+  "input_crop_xyxy": [
+    264,
+    416,
+    2184,
+    1632
+  ],
+  "input_wh": [
+    1920,
+    1216
+  ],
+  "label": "Helicopter",
+  "gt_current_xyxy": [
+    551.143127441,
+    611.5999999999999,
+    603.493530273,
+    651.7791748
+  ],
+  "cpu_reference_for_native_decoder": {
+    "boxes": 1,
+    "confidence_approx": 0.947,
+    "bbox_xyxy_approx": [
+      549.31,
+      612.55,
+      600.96,
+      650.74
+    ],
+    "iou_approx": 0.875,
+    "peaks_xy": [
+      [
+        580,
+        628
+      ],
+      [
+        1732,
+        1212
+      ],
+      [
+        260,
+        1212
+      ]
+    ]
+  }
+}

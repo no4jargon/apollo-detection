@@ -17,16 +17,35 @@ findmnt --target /home/jl_fs
 
 Install `uv` on the VM if needed and make it available to a non-interactive login shell. Confirm the disk is mounted before copying data. The examples use `/home/jl_fs/apollo`, which is on a JarvisLabs Shared Filesystem. Substitute the persistent mount already attached to your VM if it uses another path. The staged code, data, and experiments live in separate directories. [JarvisLabs shared storage](https://docs.jarvislabs.ai/filestorage) · [VM environments](https://docs.jarvislabs.ai/environment)
 
-## Stage a dataset version once
+## Sync the active dataset
 
-Start with a local version directory containing parallel `data031226/` and `data031226_metadata/` trees. Confirm any external source volumes are mounted. The `-L` option below copies the bytes behind symlinks, including images stored on mounted volumes on the Mac.
+Use the existing dataset directory for routine updates. The local `data031226/` and `data031226_metadata/` trees are authoritative. The splitter uses the sibling metadata folder to group recordings. For Run 6, the local training tree excludes AVID and the local held-out test tree still includes its AVID frames. Match each tree to its local counterpart.
 
-From the Mac, run `jl ssh "$VM" --print-command` and set `APOLLO_SSH` to the SSH program and options, and `APOLLO_SSH_HOST` to the final `user@host` argument. Refresh both after a VM resume if its SSH endpoint changes.
+From the Mac, run `jl ssh "$VM" --print-command` and set `APOLLO_SSH` to the SSH program and options, and `APOLLO_SSH_HOST` to the final `user@host` argument. Refresh both after a VM resume if its SSH endpoint changes. Confirm that any external local source volumes are mounted. The `-L` option copies the bytes behind symlinks.
 
 ```sh
-APOLLO_DISK=/home/jl_fs/apollo
-APOLLO_DATASET=v1
-APOLLO_LOCAL_DATA=/absolute/path/to/frozen/dataset-version
+APOLLO_DISK=/home/ubuntu/apollo
+APOLLO_DATASET=v2
+APOLLO_LOCAL_DATA="$PWD"  # Apollo project root on the Mac
+APOLLO_PUBLISHED="$APOLLO_DISK/datasets/$APOLLO_DATASET"
+
+apollo_dataset_sync() {
+  for tree in data031226 data031226_metadata; do
+    rsync -rLc --delete --itemize-changes "$@" -e "$APOLLO_SSH" \
+      "$APOLLO_LOCAL_DATA/$tree/" "$APOLLO_SSH_HOST:$APOLLO_PUBLISHED/$tree/" || return 1
+  done
+}
+apollo_dataset_sync --dry-run
+```
+
+Review the planned additions, changes and deletions in both named trees, including removals from train. Run `apollo_dataset_sync` to apply them, then repeat `apollo_dataset_sync --dry-run`. Exit code zero and empty itemized output verify that both trees match by checksum. Private, transient staging can be discarded after verification.
+
+### Publish a separate version when needed
+
+To preserve an older dataset snapshot under its own name, choose an unused version identifier and a private staging path.
+
+```sh
+APOLLO_DATASET=your-new-version
 APOLLO_UPLOAD="$APOLLO_DISK/datasets/.$APOLLO_DATASET-upload"
 APOLLO_PUBLISHED="$APOLLO_DISK/datasets/$APOLLO_DATASET"
 
@@ -39,13 +58,19 @@ rsync -rLnc --delete --itemize-changes -e "$APOLLO_SSH" \
   "$APOLLO_SSH_HOST:$APOLLO_UPLOAD/"
 ```
 
-The second `rsync` is a checksum dry run. Check for exit code zero and empty itemized output before publishing. The publish command refuses to replace an existing version. Keep published versions available for resume, and stage a new version when images, labels, or provenance change.
+The second `rsync` is a checksum dry run. Check for exit code zero and empty itemized output before publishing. The publish command refuses to replace an existing version. Keep the separate snapshot available for runs that require it.
 
 ```sh
 jl exec "$VM" -- sh -c \
-  'test -d "$1/data031226/images" &&
-   test -d "$1/data031226/bounding_box_class" &&
-   test -d "$1/data031226_metadata" &&
+  'test -d "$1/data031226_metadata" &&
+   { { test -d "$1/data031226/train/images" &&
+       test -d "$1/data031226/train/bounding_box_classes" &&
+       test -d "$1/data031226/test/images" &&
+       test -d "$1/data031226/test/bounding_box_classes" &&
+       test -f "$1/data031226/test.txt" &&
+       test -f "$1/data031226_metadata/split_manifest.json"; } ||
+     { test -d "$1/data031226/images" &&
+       test -d "$1/data031226/bounding_box_class"; }; } &&
    test ! -e "$2" &&
    mv -nT -- "$1" "$2" &&
    test ! -e "$1"' \
@@ -83,6 +108,41 @@ python3 utils/jarvis.py launch "${APOLLO_REMOTE[@]}" "${APOLLO_INPUT[@]}" --resu
 python3 utils/jarvis.py status "${APOLLO_REMOTE[@]}"
 ```
 
+## Run 6 on two H100s
+
+Run 6 uses the existing dataset at `/home/ubuntu/apollo/datasets/v2`, updated in place. Its frozen training and validation lists exclude AVID and keep Run 3’s original assignments for the remaining images. The dataset still includes the separate held-out AVID test frames. Stage the recipe's `source-splits/` and `effective-splits/` directories from `experiments/rgb-768x480-convnext-tiny-yolox/` under `/home/ubuntu/apollo/splits/v2/run6/`. The trainer reads the two source lists and applies the native-crop audit. Compare its resulting `train.txt`, `val.txt`, and `native_crop_audit.json` with the files in `effective-splits/`. Stage the pinned DINOv3 weights before launch. [Run 6 input hashes](MODEL_TRAINING.md#run-6--rgb-convnext-tiny--yolox)
+
+```sh
+APOLLO_RUN=rgb-768x480-convnext-tiny-yolox
+APOLLO_DISK=/home/ubuntu/apollo
+APOLLO_RUN6_DATA="$APOLLO_DISK/datasets/v2/data031226"
+APOLLO_RUN6_SPLITS="$APOLLO_DISK/splits/v2/run6/source-splits"
+APOLLO_DINO_WEIGHTS="$APOLLO_DISK/weights/dinov3-convnext-tiny.safetensors"
+python3 utils/jarvis.py launch --machine "$VM" --code-dir "$APOLLO_CODE" \
+  --experiments "$APOLLO_EXPERIMENTS" --run-id "$APOLLO_RUN" \
+  --data-root "$APOLLO_RUN6_DATA" --dataset-version v2 --gpus 2 \
+  --config configs/rgb-768x480-convnext-tiny-yolox.yml \
+  --splits "$APOLLO_RUN6_SPLITS" --pretrained "$APOLLO_DINO_WEIGHTS" \
+  --stop-after-epoch 1
+```
+
+The recipe uses FP16 and batch size 32 on each H100. The 38,410 effective training frames yield 601 optimizer steps per epoch. Use the first epoch to measure steady training step time and the validation and checkpoint interval. Resume the same experiment on the same code and dataset to continue to epoch 200 once those timings are recorded.
+
+## Run 7 on two H100s
+
+Use the existing `v2` data and Run 6 source lists above. This 50-epoch FP16 fine-tune uses a fresh optimizer and loads all encoder, pyramid and head weights from the selected Run 6 checkpoint. The four input planes and heatmap weights are defined by the existing `gray3_heatmap` input mode. [Run 7 recipe](configs/gray3-heatmap-768x480-convnext-tiny-yolox.yml) · [Run 7 record](MODEL_TRAINING.md#run-7--temporal-convnext-tiny-and-yolox)
+
+```sh
+APOLLO_DISK=/home/ubuntu/apollo
+APOLLO_RUN7=gray3-heatmap-768x480-convnext-tiny-yolox
+python3 utils/jarvis.py launch --machine "$VM" --code-dir "$APOLLO_CODE" \
+  --experiments "$APOLLO_DISK/experiments" --run-id "$APOLLO_RUN7" \
+  --config "configs/$APOLLO_RUN7.yml" --dataset-version v2 --gpus 2 \
+  --data-root "$APOLLO_DISK/datasets/v2/data031226" \
+  --splits "$APOLLO_DISK/splits/v2/run6/source-splits" \
+  --init-from "$APOLLO_DISK/experiments/rgb-768x480-convnext-tiny-yolox/best_checkpoint.pt"
+```
+
 ## Launch manually over SSH
 
 Use the same snapshot and paths on the VM. The command stays in the foreground, which lets you see a traceback or an environment error directly. Use a new run ID when exercising the fresh path and add `--resume` in place of `--config` to recover an interrupted experiment.
@@ -105,4 +165,4 @@ python3 utils/jarvis.py finish "${APOLLO_REMOTE[@]}" --pause
 
 `fetch` copies an inactive experiment to `experiments/<run-id>/` on the Mac, or to `--output <directory>`, and verifies its file hashes. Use a distinct output path if you want to inspect an interrupted copy and later fetch the completed run. An identical local copy can be reused. A differing local copy is preserved and the command exits with an error.
 
-`finish` requires a completed trainer manifest, both checkpoints, TensorBoard events, metrics, and split files. It verifies the local artifacts before proceeding. Include `--pause` only when the VM is ready to pause, including any unrelated jobs on it. Without `--pause`, the VM stays running. Pause stops GPU billing and retains storage. [JarvisLabs lifecycle](https://docs.jarvislabs.ai/cli#jl-pause-machine_id)
+`finish` requires a completed trainer manifest, both checkpoints, TensorBoard events, metrics, `train.txt`, and `val.txt`. It verifies the local artifacts before proceeding. Include `--pause` only when the VM is ready to pause, including any unrelated jobs on it. Without `--pause`, the VM stays running. Pause stops GPU billing and retains storage. [JarvisLabs lifecycle](https://docs.jarvislabs.ai/cli#jl-pause-machine_id)

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apollo Test Label Review</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div>
+      <h1>Test label review</h1>
+      <p id="progress" role="status">Loading test images…</p>
+    </div>
+    <div class="button-group header-actions" aria-label="Frame navigation and help">
+      <button id="previous" title="Previous frame ([)">← Previous</button>
+      <button id="next" title="Next frame (])">Next →</button>
+      <button id="next-unreviewed" title="Next unreviewed frame (U)">Next unreviewed</button>
+      <button id="open-keyboard-help" title="Keyboard shortcuts (?)" aria-haspopup="dialog">Keyboard shortcuts</button>
+    </div>
+  </header>
+  <main class="workspace">
+    <aside class="navigator" aria-label="Test images">
+      <label for="dataset">Dataset</label>
+      <select id="dataset" disabled></select>
+      <label for="sequence">Sequence</label>
+      <select id="sequence" disabled></select>
+      <label for="frame">Frame</label>
+      <select id="frame" size="12" disabled></select>
+    </aside>
+    <section class="image-workspace" aria-label="Image and bounding boxes">
+      <div class="toolbar">
+        <div class="button-group" aria-label="Editing mode">
+          <button data-mode="select" aria-pressed="true" title="Select and move (V)">Select</button>
+          <button data-mode="resize" aria-pressed="false" title="Resize selected box (R)">Resize</button>
+          <button data-mode="draw" aria-pressed="false" title="Draw a new box (B)">Draw box</button>
+          <button data-mode="pan" aria-pressed="false" title="Pan image (H)">Pan</button>
+        </div>
+        <div class="button-group zoom" aria-label="Zoom controls">
+          <button id="zoom-out" title="Zoom out (−)" aria-label="Zoom out">−</button>
+          <button id="fit" title="Fit image to view (0)">Fit</button>
+          <button id="zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+          <span id="zoom" aria-live="off"></span>
+        </div>
+      </div>
+      <div id="stage" data-mode="select" tabindex="0" role="region" aria-label="Image editor"
+           aria-describedby="keyboard-status">
+        <canvas id="canvas" aria-hidden="true"></canvas>
+        <p id="stage-message">Loading test images…</p>
+      </div>
+      <footer class="frame-info">
+        <span id="filename"></span>
+        <span id="dimensions"></span>
+      </footer>
+      <p id="keyboard-status" class="keyboard-status" role="status">Press ? for keyboard shortcuts.</p>
+    </section>
+    <aside class="annotations" aria-label="Labels">
+      <h2>Bounding boxes</h2>
+      <p id="label-status"></p>
+      <div id="objects" aria-label="Objects"></div>
+      <div id="class-controls">
+        <label for="box-class">Class for new boxes</label>
+        <select id="box-class" disabled></select>
+        <button id="delete-box" title="Delete selected box (Delete)" disabled>Delete selected box</button>
+      </div>
+      <div class="save-controls">
+        <button id="negative" title="Confirm no objects (N)" disabled>Confirm no objects</button>
+        <div class="button-group">
+          <button id="reload" title="Reload frame (L)" disabled>Reload</button>
+          <button id="save" title="Save label and mark reviewed (⌘/Ctrl+S)" disabled>Save</button>
+        </div>
+        <button id="review" class="primary" title="Mark reviewed (S)" disabled>Mark reviewed</button>
+      </div>
+      <p id="notice" role="status" aria-live="polite"></p>
+    </aside>
+  </main>
+  <dialog id="keyboard-help" aria-labelledby="keyboard-help-title">
+    <div class="help-heading">
+      <h2 id="keyboard-help-title">Keyboard shortcuts</h2>
+      <button id="close-keyboard-help" autofocus>Close</button>
+    </div>
+    <p>Use Tab or Shift+Tab to reach controls. Press Enter on a button. In a menu, use the arrow keys and Enter to choose a value.</p>
+    <dl>
+      <dt><kbd>[</kbd> <kbd>]</kbd> <kbd>U</kbd></dt>
+      <dd>Previous, next, or next unreviewed frame.</dd>
+      <dt><kbd>J</kbd> <kbd>K</kbd></dt>
+      <dd>Select the next or previous box.</dd>
+      <dt><kbd>B</kbd> then arrows and <kbd>Enter</kbd></dt>
+      <dd>Draw a box. Position the crosshair at each corner and press Enter to place it.</dd>
+      <dt><kbd>V</kbd> then arrows</dt>
+      <dd>Move the selected box.</dd>
+      <dt><kbd>R</kbd> then arrows</dt>
+      <dd>Resize from the highlighted corner. Press R again to change corners.</dd>
+      <dt><kbd>Shift</kbd> + arrows</dt>
+      <dd>Move ten image pixels at a time when drawing, moving, or resizing.</dd>
+      <dt><kbd>C</kbd> <kbd>Delete</kbd></dt>
+      <dd>Focus the class selector or delete the selected box.</dd>
+      <dt><kbd>H</kbd> then arrows</dt>
+      <dd>Pan the image.</dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt>
+      <dd>Zoom in, zoom out, or fit the image.</dd>
+      <dt><kbd>S</kbd> or <kbd>M</kbd></dt>
+      <dd>Mark reviewed and save any pending edits.</dd>
+      <dt><kbd>N</kbd> <kbd>L</kbd></dt>
+      <dd>Confirm no objects or reload the frame.</dd>
+      <dt><kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>S</kbd></dt>
+      <dd>Save label edits and mark the frame reviewed.</dd>
+      <dt><kbd>Esc</kbd> <kbd>?</kbd></dt>
+      <dd>Cancel drawing or exit resizing. Press ? to open this guide.</dd>
+    </dl>
+  </dialog>
+</body>
+</html>

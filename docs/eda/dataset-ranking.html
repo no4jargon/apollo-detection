@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4fb">
+  <title>Dataset ranking · Apollo Detection</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, sans-serif;
+      color: #23213a;
+      background: #f5f4fb;
+      --accent: #4f36b6;
+      --muted: #605d76;
+      --line: #dedbeb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; }
+    main {
+      max-width: 70rem;
+      margin-inline: auto;
+      padding: clamp(1.25rem, 6vw, 5rem) clamp(1rem, 4vw, 2.5rem);
+      display: grid;
+      grid-template-columns: minmax(14rem, 0.85fr) minmax(0, 1.6fr);
+      gap: clamp(2rem, 6vw, 5rem);
+      align-items: start;
+    }
+    header { position: sticky; top: 2.5rem; }
+    .project { margin: 0 0 0.85rem; color: var(--accent); font-weight: 650; font-size: 0.9rem; }
+    h1 { margin: 0; font-size: clamp(2.25rem, 4.7vw, 3.65rem); letter-spacing: -0.065em; line-height: 0.98; }
+    .instructions { line-height: 1.55; color: var(--muted); margin: 1.2rem 0 1.5rem; max-width: 29ch; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .action {
+      min-height: 2.75rem;
+      padding: 0.55rem 0.9rem;
+      border: 1px solid var(--line);
+      border-radius: 0.6rem;
+      color: inherit;
+      background: white;
+      font-size: 0.9rem;
+      font-weight: 650;
+    }
+    .action:hover:not(:disabled) { border-color: var(--accent); }
+    .action.primary { color: white; background: var(--accent); border-color: var(--accent); }
+    .action.primary:hover:not(:disabled) { background: #3e289b; }
+    .action:disabled { cursor: default; color: #6b687e; background: transparent; }
+    .save-status { margin: 0.9rem 0 0; color: var(--muted); font-size: 0.875rem; line-height: 1.45; }
+    .canceled { margin-top: 1.25rem; border-top: 1px solid var(--line); }
+    .canceled summary { padding-block: 0.7rem; cursor: pointer; font-size: 0.9rem; font-weight: 650; }
+    .canceled ul { margin: 0; padding: 0; list-style: none; max-height: min(16rem, 30vh); overflow: auto; }
+    .canceled li { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; }
+    .canceled .entry-content { flex: 1; }
+    .canceled .name { font-size: 0.875rem; }
+    .restore { min-height: 2.75rem; border: 0; border-radius: 0.45rem; background: transparent; color: var(--accent); font-size: 0.875rem; font-weight: 650; }
+    .restore:hover, .restore:focus-visible { background: #eae4fb; }
+    .list-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 0 0.7rem; }
+    h2 { margin: 0; font-size: 1.1rem; letter-spacing: -0.02em; }
+    .count { font-size: 0.875rem; color: var(--muted); }
+    .empty { margin: 0; padding: 1rem; border: 1px dashed var(--line); border-radius: 0.65rem; color: var(--muted); }
+    ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+    .row {
+      display: grid;
+      grid-template-columns: 2.15rem minmax(0, 1fr) repeat(2, 2.75rem);
+      align-items: center;
+      gap: 0.45rem;
+      min-height: 3.35rem;
+      padding-inline: 0.65rem 0.35rem;
+      border: 1px solid var(--line);
+      border-radius: 0.65rem;
+      background: white;
+    }
+    .rank {
+      display: grid;
+      place-items: center;
+      min-height: 1.85rem;
+      border-radius: 0.35rem;
+      background: #efedf8;
+      color: var(--muted);
+      font-size: 0.875rem;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+    }
+    .row:first-child .rank { background: #e6defe; color: #452a9f; }
+    .name { font-weight: 550; overflow-wrap: anywhere; padding-block: 0.45rem; }
+    .handle, .cancel {
+      display: grid;
+      place-items: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      padding: 0;
+      border: 0;
+      border-radius: 0.45rem;
+      background: transparent;
+      color: #716a90;
+    }
+    .handle { cursor: grab; touch-action: none; }
+    .handle:hover, .handle:focus-visible { color: var(--accent); background: #f2edff; }
+    .cancel { font-size: 1.3rem; line-height: 1; }
+    .cancel:hover, .cancel:focus-visible { color: #942946; background: #faeaf0; }
+    .entry-content { min-width: 0; padding-block: 0.2rem; }
+    .entry-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0.2rem 0.4rem; }
+    .note-add {
+      min-width: 2rem;
+      min-height: 2rem;
+      padding: 0.1rem 0.35rem;
+      background: transparent;
+      color: var(--accent);
+      border: 1px dashed #a9a1c1;
+      border-radius: 0.35rem;
+    }
+    .note-add:hover, .note-add[aria-expanded="true"] { background: #f2edff; }
+    .note-list { display: contents; }
+    .note-preview {
+      max-width: min(100%, var(--note-width));
+      min-height: 1.5rem;
+      padding: 0.16rem 0.4rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font: var(--note-size)/1.2 ui-monospace, monospace;
+      color: #594326;
+      background: #fff2ce;
+      border: 1px solid #ecdba9;
+      border-radius: 0.2rem;
+    }
+    .note-preview:hover { background: #ffeab1; }
+    .note-form { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem; margin-block: 0.35rem; }
+    .note-form[hidden] { display: none; }
+    .note-input {
+      flex: 1 1 12rem;
+      min-width: 0;
+      width: 100%;
+      min-height: 2.25rem;
+      padding: 0.25rem 0.5rem;
+      border: 1px solid #a9a1c1;
+      border-radius: 0.35rem;
+      color: inherit;
+      background: #fffdf6;
+      font: inherit;
+    }
+    .note-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .note-action { min-height: 2rem; padding: 0.2rem 0.5rem; font-size: 0.875rem; }
+    .note-error { flex-basis: 100%; margin: 0; font-size: 0.875rem; color: #942946; }
+    .grip { width: 0.75rem; height: 1.125rem; background: radial-gradient(circle, currentColor 1.25px, transparent 1.5px) 0 0 / 6px 6px; }
+    .dragging, .dragging * { cursor: grabbing !important; user-select: none; }
+    .placeholder { background: #eae4fb; border: 1px dashed #8b75cb; }
+    .placeholder > * { visibility: hidden; }
+    .ghost {
+      position: fixed;
+      z-index: 5;
+      pointer-events: none;
+      border-color: #8b75cb;
+      box-shadow: 0 0.5rem 1.4rem #38277428;
+    }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    dialog { width: min(34rem, calc(100% - 2rem)); border: 1px solid var(--line); border-radius: 0.8rem; padding: 1.25rem; color: inherit; }
+    dialog::backdrop { background: #25213d55; }
+    textarea { display: block; width: 100%; margin-block: 0.8rem; min-height: 14rem; resize: vertical; font: inherit; }
+    @media (max-width: 44rem) {
+      main { max-width: 37rem; grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
+      header { position: static; }
+      .instructions { max-width: none; margin-block: 0.8rem 1rem; }
+      .row { grid-template-columns: 1.6rem minmax(0, 1fr) repeat(2, 2.75rem); gap: 0.2rem; padding-inline: 0.35rem 0.2rem; }
+      .name { font-size: 0.95rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="project">Apollo Detection</p>
+      <h1>Dataset<br>ranking</h1>
+      <p class="instructions" id="instructions">Drag to rank. Use + to jot a note or × to cancel an entry.</p>
+      <p class="visually-hidden" id="keyboard-help">Use Up or Down to move one place. Use Home or End to move to the top or bottom.</p>
+      <div class="actions">
+        <button type="button" class="action primary" id="copy">Copy ranking</button>
+        <button type="button" class="action" id="undo" disabled>Undo</button>
+      </div>
+      <p class="save-status" id="save-status"></p>
+      <details class="canceled" id="canceled" hidden>
+        <summary id="canceled-summary"></summary>
+        <ul id="canceled-list"></ul>
+      </details>
+    </header>
+    <section aria-labelledby="list-title">
+      <div class="list-header">
+        <h2 id="list-title">Current order</h2>
+        <span class="count" id="count"></span>
+      </div>
+      <ol id="ranking" role="list" aria-describedby="instructions"></ol>
+      <p class="empty" id="empty" hidden>All entries are canceled. Restore one to start ranking again.</p>
+    </section>
+  </main>
+  <p class="visually-hidden" id="announcement" role="status" aria-live="polite"></p>
+  <dialog id="copy-dialog" aria-labelledby="copy-title">
+    <h2 id="copy-title">Copy ranking</h2>
+    <textarea aria-label="Numbered ranking" readonly></textarea>
+    <form method="dialog"><button class="action">Done</button></form>
+  </dialog>
+
+  <script>
+    const original = [
+      'Anti-UAV-RGBT', 'AOD-4', 'AOT-sample', 'ARD-MAV', 'Cranfield-Synthetic',
+      'dataset_catalog.csv', 'DCSkycam-Helicopter', 'DroneDetectionData-training',
+      'DroneVehicle', 'DUT-Anti-UAV', 'FBD-SV-2024', 'FRED-probe', 'LRDD_v1',
+      'LRDD_v3', 'manifests', 'MIDGARD', 'MM-AntiUAV', 'MMFW-UAV', 'NPS-Drones',
+      'Pawelczyk-DroneDetection', 'Svanstrom-DroneDetection', 'TriCross-D2D-sample',
+      'UAV-CB', 'UAVSwarm', 'UB-SOD', 'USC-MCL-Drone', 'vigil-public-data', 'VTUAV-probe',
+    ];
+    const storageKey = 'apollo-dataset-ranking-v1';
+    const list = document.querySelector('#ranking');
+    const undoButton = document.querySelector('#undo');
+    const copyButton = document.querySelector('#copy');
+    const saveStatus = document.querySelector('#save-status');
+    const announcement = document.querySelector('#announcement');
+    const copyDialog = document.querySelector('#copy-dialog');
+    const count = document.querySelector('#count');
+    const empty = document.querySelector('#empty');
+    const canceledPanel = document.querySelector('#canceled');
+    const canceledSummary = document.querySelector('#canceled-summary');
+    const canceledList = document.querySelector('#canceled-list');
+    const history = [];
+    const rows = new Map();
+    const entries = new Map();
+    let order = [...original];
+    let canceled = [];
+    let drag;
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      const savedOrder = Array.isArray(saved) ? saved : saved?.order;
+      canceled = [...new Set(validNames(saved?.canceled))];
+      order = [...new Set([...validNames(savedOrder), ...original])].filter(name => !canceled.includes(name));
+      saveStatus.textContent = 'Saved in this browser';
+    } catch {
+      saveStatus.textContent = 'Changes will be saved when browser storage is available.';
+    }
+
+    function validNames(names) {
+      return Array.isArray(names) ? names.filter(name => original.includes(name)) : [];
+    }
+
+    function makeEntryContent(name, position) {
+      const key = `${storageKey}:notes:${name}`;
+      let notes = [];
+      let editing = null;
+      try {
+        const saved = JSON.parse(localStorage.getItem(key));
+        if (Array.isArray(saved)) notes = saved.filter(note => typeof note === 'string' && note.trim());
+      } catch {
+        // A missing or unreadable note list starts empty.
+      }
+
+      const content = document.createElement('div');
+      content.className = 'entry-content';
+      content.innerHTML = `
+        <div class="entry-line">
+          <span class="name"></span>
+          <button class="note-add" type="button" aria-expanded="false">+</button>
+          <div class="note-list"></div>
+        </div>
+        <form class="note-form" hidden>
+          <input class="note-input" type="text" placeholder="Jot a note…" autocomplete="off" enterkeyhint="done">
+          <button class="action primary note-action note-submit" type="submit">Add</button>
+          <button class="action note-action note-remove" type="button" hidden>Remove</button>
+          <button class="action note-action note-close" type="button">Close</button>
+          <p class="note-error" role="alert" hidden></p>
+        </form>
+      `;
+      content.querySelector('.name').textContent = name;
+      const add = content.querySelector('.note-add');
+      const previews = content.querySelector('.note-list');
+      const form = content.querySelector('.note-form');
+      const input = content.querySelector('.note-input');
+      const submit = content.querySelector('.note-submit');
+      const remove = content.querySelector('.note-remove');
+      const close = content.querySelector('.note-close');
+      const error = content.querySelector('.note-error');
+      form.id = `note-form-${position}`;
+      add.setAttribute('aria-label', `Add note for ${name}`);
+      add.setAttribute('aria-controls', form.id);
+      add.title = `Add note for ${name}`;
+      input.setAttribute('aria-label', `Note for ${name}`);
+
+      function renderNotes() {
+        const density = Math.log2(notes.length || 1);
+        content.style.setProperty('--note-size', `${Math.max(0.64, 0.84 - density * 0.052)}rem`);
+        content.style.setProperty('--note-width', `${Math.max(5, 15 - density * 2.25)}rem`);
+        previews.replaceChildren(...notes.map((note, index) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'note-preview';
+          chip.textContent = note;
+          chip.title = note;
+          chip.setAttribute('aria-label', `Edit note ${index + 1} for ${name}: ${note}`);
+          chip.addEventListener('click', () => openEditor(index));
+          return chip;
+        }));
+      }
+
+      function openEditor(index) {
+        if (drag) return;
+        editing = index;
+        const adding = editing === null;
+        form.hidden = false;
+        add.setAttribute('aria-expanded', 'true');
+        input.value = adding ? '' : notes[editing];
+        submit.textContent = adding ? 'Add' : 'Save';
+        remove.hidden = adding;
+        error.hidden = true;
+        input.focus();
+      }
+
+      function closeEditor(focus) {
+        form.hidden = true;
+        input.value = '';
+        error.hidden = true;
+        add.setAttribute('aria-expanded', 'false');
+        editing = null;
+        focus.focus();
+      }
+
+      function saveNotes(next) {
+        try {
+          localStorage.setItem(key, JSON.stringify(next));
+        } catch {
+          error.textContent = 'Browser storage couldn’t save this note.';
+          error.hidden = false;
+          return false;
+        }
+        notes = next;
+        error.hidden = true;
+        renderNotes();
+        return true;
+      }
+
+      add.addEventListener('click', () => {
+        if (!form.hidden && editing === null) closeEditor(add);
+        else openEditor(null);
+      });
+      close.addEventListener('click', () => closeEditor(previews.children[editing] ?? add));
+      form.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.isComposing && !drag) {
+          event.preventDefault();
+          closeEditor(previews.children[editing] ?? add);
+        }
+      });
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const text = input.value.trim();
+        if (!text || drag) return;
+        if (editing === null) {
+          if (!saveNotes([text, ...notes])) return;
+          input.value = '';
+          input.focus();
+          announcement.textContent = `Note added for ${name}. ${notes.length} total.`;
+        } else {
+          const next = [...notes];
+          next[editing] = text;
+          if (!saveNotes(next)) return;
+          closeEditor(previews.children[editing]);
+          announcement.textContent = `Note updated for ${name}.`;
+        }
+      });
+      remove.addEventListener('click', () => {
+        if (editing === null || drag) return;
+        const next = [...notes];
+        next.splice(editing, 1);
+        if (!saveNotes(next)) return;
+        closeEditor(previews.children[editing] ?? previews.lastElementChild ?? add);
+        announcement.textContent = `Note removed for ${name}.`;
+      });
+
+      renderNotes();
+      return { content, get notes() { return notes; } };
+    }
+
+    original.forEach((name, index) => {
+      const row = document.createElement('li');
+      row.className = 'row';
+      row.dataset.name = name;
+      row.innerHTML = '<span class="rank" aria-hidden="true"></span><button class="handle" type="button" aria-describedby="keyboard-help"><span class="grip" aria-hidden="true"></span></button><button class="cancel" type="button">×</button>';
+      const cancelButton = row.querySelector('.cancel');
+      cancelButton.setAttribute('aria-label', `Cancel ${name}`);
+      cancelButton.title = `Cancel ${name}`;
+      cancelButton.addEventListener('click', () => cancelEntry(name));
+      rows.set(name, row);
+      entries.set(name, makeEntryContent(name, index));
+    });
+
+    function renumber() {
+      order.forEach((name, index) => {
+        const row = rows.get(name);
+        row.querySelector('.rank').textContent = index + 1;
+        row.querySelector('.handle').setAttribute('aria-label', `Move ${name}, rank ${index + 1} of ${order.length}`);
+      });
+    }
+
+    function showOrder(nextOrder) {
+      order = nextOrder;
+      list.replaceChildren(...order.map(name => {
+        const row = rows.get(name);
+        const { content } = entries.get(name);
+        if (content.parentElement !== row) row.querySelector('.handle').before(content);
+        return row;
+      }));
+      renumber();
+    }
+
+    function render() {
+      showOrder(order);
+      count.textContent = `${order.length} ${order.length === 1 ? 'entry' : 'entries'}`;
+      empty.hidden = order.length > 0;
+      copyButton.disabled = order.length === 0;
+      canceledPanel.hidden = canceled.length === 0;
+      canceledSummary.textContent = `Canceled (${canceled.length})`;
+      canceledList.replaceChildren(...canceled.map(name => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'restore';
+        button.textContent = 'Restore';
+        button.setAttribute('aria-label', `Restore ${name}`);
+        button.addEventListener('click', () => restoreEntry(name));
+        item.append(entries.get(name).content, button);
+        return item;
+      }));
+    }
+
+    function save() {
+      undoButton.disabled = history.length === 0;
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({ order, canceled }));
+        saveStatus.textContent = 'Saved in this browser';
+      } catch {
+        saveStatus.textContent = 'Browser storage is unavailable. Copy your ranking to keep it.';
+      }
+    }
+
+    function remember(step, previousOrder = order) {
+      history.push({ step, order: [...previousOrder], canceled: [...canceled] });
+    }
+
+    function cancelEntry(name) {
+      if (drag) return;
+      const index = order.indexOf(name);
+      remember('Cancellation');
+      order.splice(index, 1);
+      canceled.push(name);
+      render();
+      save();
+      const next = order[index] ?? order.at(-1);
+      (rows.get(next)?.querySelector('.cancel') ?? canceledSummary).focus();
+      announcement.textContent = `${name} canceled.`;
+    }
+
+    function restoreEntry(name) {
+      if (drag) return;
+      const index = canceled.indexOf(name);
+      remember('Restoration');
+      canceled.splice(index, 1);
+      order.push(name);
+      render();
+      save();
+      const next = canceledList.children[index] ?? canceledList.lastElementChild;
+      (next?.querySelector('button') ?? copyButton).focus();
+      announcement.textContent = `${name} restored at rank ${order.length}.`;
+    }
+
+    function move(name, destination) {
+      const origin = order.indexOf(name);
+      if (origin === destination) return;
+      const target = rows.get(order[destination]);
+      list.insertBefore(rows.get(name), destination < origin ? target : target.nextElementSibling);
+      order.splice(origin, 1);
+      order.splice(destination, 0, name);
+      renumber();
+    }
+
+    function commit(previous, name) {
+      if (previous.every((entry, index) => entry === order[index])) return;
+      remember('Move', previous);
+      save();
+      announcement.textContent = `${name} moved to rank ${order.indexOf(name) + 1}.`;
+    }
+
+    function updateDrag() {
+      const ghostTop = drag.y - drag.offsetY;
+      drag.ghost.style.top = `${ghostTop}px`;
+      const center = ghostTop + drag.height / 2;
+      const otherNames = order.filter(name => name !== drag.name);
+      const insertion = otherNames.findIndex(name => {
+        const box = rows.get(name).getBoundingClientRect();
+        return center < box.top + box.height / 2;
+      });
+      move(drag.name, insertion === -1 ? otherNames.length : insertion);
+    }
+
+    function scrollWhileDragging() {
+      const edge = 54;
+      const above = Math.max(0, edge - drag.y);
+      const below = Math.max(0, drag.y - (window.innerHeight - edge));
+      if (above || below) {
+        const previous = window.scrollY;
+        window.scrollBy(0, Math.max(-22, Math.min(22, (below - above) / 3)));
+        if (window.scrollY !== previous) updateDrag();
+      }
+      drag.frame = requestAnimationFrame(scrollWhileDragging);
+    }
+
+    list.addEventListener('pointerdown', event => {
+      const handle = event.target.closest('.handle');
+      if (!handle || event.button !== 0 || drag) return;
+      const row = handle.closest('.row');
+      const box = row.getBoundingClientRect();
+      drag = {
+        id: event.pointerId, row, name: row.dataset.name, previous: [...order],
+        startY: event.clientY, offsetY: event.clientY - box.top, height: box.height,
+      };
+      list.setPointerCapture(drag.id);
+    });
+
+    list.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      drag.y = event.clientY;
+      if (!drag.ghost) {
+        if (Math.abs(drag.y - drag.startY) < 5) return;
+        const box = drag.row.getBoundingClientRect();
+        const ghost = drag.row.cloneNode(true);
+        ghost.querySelector('.note-form').removeAttribute('id');
+        ghost.classList.add('ghost');
+        ghost.inert = true;
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.style.left = `${box.left}px`;
+        ghost.style.width = `${box.width}px`;
+        document.body.append(ghost);
+        document.body.classList.add('dragging');
+        drag.row.classList.add('placeholder');
+        drag.ghost = ghost;
+        drag.frame = requestAnimationFrame(scrollWhileDragging);
+      }
+      updateDrag();
+    });
+
+    function endDrag(cancel) {
+      const finished = drag;
+      drag = undefined;
+      if (list.hasPointerCapture(finished.id)) list.releasePointerCapture(finished.id);
+      if (!finished.ghost) return;
+      cancelAnimationFrame(finished.frame);
+      finished.ghost.remove();
+      finished.row.classList.remove('placeholder');
+      document.body.classList.remove('dragging');
+      if (cancel) showOrder(finished.previous);
+      else commit(finished.previous, finished.name);
+    }
+
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      list.addEventListener(type, event => {
+        if (drag && event.pointerId === drag.id) endDrag(type !== 'pointerup');
+      });
+    }
+
+    document.addEventListener('keydown', event => {
+      if (drag && event.key === 'Escape') {
+        event.preventDefault();
+        endDrag(true);
+      }
+    });
+
+    list.addEventListener('keydown', event => {
+      const handle = event.target.closest('.handle');
+      if (!handle || drag) return;
+      const name = handle.closest('.row').dataset.name;
+      const current = order.indexOf(name);
+      const destinations = {
+        ArrowUp: Math.max(0, current - 1), ArrowDown: Math.min(order.length - 1, current + 1),
+        Home: 0, End: order.length - 1,
+      };
+      if (!Object.hasOwn(destinations, event.key)) return;
+      event.preventDefault();
+      const previous = [...order];
+      move(name, destinations[event.key]);
+      handle.focus();
+      commit(previous, name);
+    });
+
+    undoButton.addEventListener('click', () => {
+      if (!history.length || drag) return;
+      const previous = history.pop();
+      order = previous.order;
+      canceled = previous.canceled;
+      render();
+      save();
+      if (undoButton.disabled) (copyButton.disabled ? canceledSummary : copyButton).focus();
+      announcement.textContent = `${previous.step} undone.`;
+    });
+
+    let copyFeedback;
+    copyButton.addEventListener('click', async () => {
+      if (drag) return;
+      const text = order.map((name, index) => {
+        const rankedName = `${index + 1}. ${name}`;
+        const tags = entries.get(name).notes.map(note => `[${note}]`).join(', ');
+        return tags ? `${rankedName} - ${tags}` : rankedName;
+      }).join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        copyButton.textContent = 'Copied!';
+        announcement.textContent = 'Ranking copied to the clipboard.';
+        clearTimeout(copyFeedback);
+        copyFeedback = setTimeout(() => { copyButton.textContent = 'Copy ranking'; }, 1600);
+      } catch {
+        const field = copyDialog.querySelector('textarea');
+        field.value = text;
+        copyDialog.showModal();
+        field.select();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<section id="drone-frame-parallax" aria-labelledby="parallax-heading">
+  <style>
+    #drone-frame-parallax { display: grid; gap: calc(var(--font-size-base) * .7); }
+    #drone-frame-parallax label { display: flex; justify-content: space-between; gap: 1em; }
+    #drone-frame-parallax input { width: 100%; }
+    #drone-frame-parallax svg { display: block; width: 100%; height: 122px; }
+    #drone-frame-parallax .near { color: var(--viz-series-1, var(--blue)); }
+    #drone-frame-parallax .far { color: var(--viz-series-2, var(--orange)); }
+    #drone-frame-parallax .reading { display: flex; align-items: baseline; gap: .4em; }
+    #drone-frame-parallax .reading b { margin-left: auto; font-weight: 500; }
+  </style>
+  <h3 id="parallax-heading">Two stationary points in one frame</h3>
+  <div>
+    <label class="form-label" for="parallax-step">
+      <span>Camera move to the right</span>
+      <output id="parallax-step-value" for="parallax-step" class="tabular-nums">20 cm</output>
+    </label>
+    <input id="parallax-step" class="form-range" type="range" min="0" max="30" step="1" value="20" aria-valuetext="20 centimetres">
+  </div>
+  <svg role="img" aria-label="Two points stay within the center crop as the nearer point shifts left more. The thin vertical line marks their starting horizontal position.">
+    <rect x="0" y="0" width="100%" height="100%" fill="var(--muted)"/>
+    <rect x="10%" y="10%" width="80%" height="80%" fill="var(--background)" stroke="var(--border)"/>
+    <text x="50%" y="32" text-anchor="middle" fill="var(--muted-foreground)" class="text-small">Central crop</text>
+    <line x1="50%" y1="42" x2="50%" y2="100" stroke="var(--border)" stroke-dasharray="3 3"/>
+    <line class="near" data-trail="near" x1="50%" x2="45%" y1="56" y2="56" stroke="currentColor" stroke-width="2"/>
+    <line class="far" data-trail="far" x1="50%" x2="49.5%" y1="87" y2="87" stroke="currentColor" stroke-width="2"/>
+    <circle class="near" data-point="near" cx="45%" cy="56" r="5" fill="currentColor"/>
+    <rect class="far" data-point="far" x="49.5%" y="83" width="8" height="8" transform="translate(-4 0)" fill="currentColor"/>
+  </svg>
+  <div class="tabular-nums" aria-live="polite">
+    <div class="reading"><span class="near" aria-hidden="true">●</span> Nearby point (10 m) <b data-reading="near">20 px left</b></div>
+    <div class="reading"><span class="far" aria-hidden="true">■</span> Distant point (100 m) <b data-reading="far">2 px left</b></div>
+  </div>
+</section>
+<script>
+(() => {
+  const root = document.getElementById('drone-frame-parallax');
+  const slider = root.querySelector('#parallax-step');
+  const moveValue = root.querySelector('#parallax-step-value');
+  const focalLength = 1000;
+  const imageWidth = 400;
+  const points = [
+    { name: 'near', depth: 10, coordinate: 'cx' },
+    { name: 'far', depth: 100, coordinate: 'x' },
+  ].map(point => ({
+    ...point,
+    mark: root.querySelector(`[data-point="${point.name}"]`),
+    trail: root.querySelector(`[data-trail="${point.name}"]`),
+    reading: root.querySelector(`[data-reading="${point.name}"]`),
+  }));
+
+  function draw() {
+    const centimeters = Number(slider.value);
+    moveValue.value = `${centimeters} cm`;
+    slider.setAttribute('aria-valuetext', `${centimeters} centimetres`);
+    for (const { depth, coordinate, mark, trail, reading } of points) {
+      const shift = focalLength * (centimeters / 100) / depth;
+      const position = `${50 - 100 * shift / imageWidth}%`;
+      mark.setAttribute(coordinate, position);
+      trail.setAttribute('x2', position);
+      reading.textContent = shift ? `${Number(shift.toFixed(1))} px left` : '0 px';
+    }
+  }
+
+  function restore(state) {
+    const saved = state?.modelContent?.centimeters;
+    if (Number.isInteger(saved) && saved >= 0 && saved <= 30) slider.value = saved;
+    draw();
+  }
+
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals', event => restore(event.detail?.globals?.widgetState));
+  slider.addEventListener('input', draw);
+  slider.addEventListener('change', () => {
+    window.openai?.setWidgetState?.({ modelContent: { centimeters: Number(slider.value) } }).catch(() => {});
+  });
+})();
+</script>

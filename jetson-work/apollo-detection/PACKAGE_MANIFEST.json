@@ -1,0 +1,288 @@
+{
+  "package_name": "apollo-detection-w32v2-latest-w48best-jetson",
+  "created_utc": "2026-12-21T09:27:35Z",
+  "target_hardware": {
+    "board": "Jetson Orin Nano Super",
+    "cuda_arch": "sm_87",
+    "memory": "8 GB LPDDR5 shared CPU/GPU",
+    "jetpack_tensorrt": "JetPack 6.1 / R36.4.7 / TensorRT 10.3 FP16"
+  },
+  "stage1_models": [
+    {
+      "file": "run9-w32-pair-1920x1216.onnx",
+      "sha256": "9e91880e41997f8b3113890ce7e1f864bdd46f1460fe852b0c51836d9020979f",
+      "bytes": 118341086,
+      "source_checkpoint": "experiments/run9-checkpoints/w32-v2/checkpoints/latest.pt",
+      "source_checkpoint_sha256": "3812860f03c8809c8af4904476a62607675878ccdf0077a85297b0df07777be2",
+      "step": 166680,
+      "best_metric": 0.8954869358669834,
+      "input_shape": [
+        1,
+        2,
+        1216,
+        1920
+      ],
+      "outputs": {
+        "heatmap_probs": [
+          1,
+          2,
+          152,
+          240
+        ]
+      },
+      "operators": {
+        "Add": 170,
+        "AveragePool": 1,
+        "Concat": 1,
+        "Constant": 33,
+        "Conv": 307,
+        "Relu": 269,
+        "Resize": 33,
+        "Sigmoid": 1
+      },
+      "parity": {
+        "random_max_abs_diff": 1.2654345482587814e-07,
+        "sample_max_abs_diff": 7.152557373046875e-07
+      }
+    },
+    {
+      "file": "run9-w48-three-pairs-512.onnx",
+      "sha256": "3826e64f0c190ccd2612b5e72db3f131d22d63fefc3c9f2a3de95895de412deb",
+      "bytes": 262868760,
+      "source_checkpoint": "experiments/run9-checkpoints/w48/best.pt",
+      "source_checkpoint_sha256": "96aec21e7589d41666120f397b3c5bb65b4d47a8d1c5d5b22b8d6763fc1e6e9d",
+      "step": 146875,
+      "best_metric": 0.666571250838684,
+      "input_shape": [
+        3,
+        2,
+        512,
+        512
+      ],
+      "outputs": {
+        "objectness": [
+          3,
+          1,
+          64,
+          64
+        ],
+        "offset": [
+          3,
+          2,
+          64,
+          64
+        ],
+        "size": [
+          3,
+          2,
+          64,
+          64
+        ],
+        "class_probs": [
+          3,
+          2,
+          64,
+          64
+        ]
+      },
+      "operators": {
+        "Add": 170,
+        "AveragePool": 1,
+        "Concat": 1,
+        "Constant": 33,
+        "Conv": 310,
+        "Relu": 269,
+        "Resize": 33,
+        "Sigmoid": 1,
+        "Softmax": 1
+      },
+      "parity": {
+        "random_max_abs_diff": {
+          "objectness": 1.1548399925231934e-07,
+          "offset": 6.92903995513916e-07,
+          "size": 8.106231689453125e-06,
+          "class_probs": 1.0728836059570312e-06
+        },
+        "sample_max_abs_diff": {
+          "objectness": 3.5762786865234375e-07,
+          "offset": 2.7865171432495117e-06,
+          "size": 1.811981201171875e-05,
+          "class_probs": 5.7220458984375e-06
+        }
+      }
+    }
+  ],
+  "stage1_sample_end_to_end_parity": {
+    "proposals": 3,
+    "detections": 1,
+    "top_detection": {
+      "label": "non-bird",
+      "bbox_xyxy": [
+        542.2575023174286,
+        598.2936000823975,
+        612.604288816452,
+        661.2876949310303
+      ],
+      "confidence": 0.9426143765449524,
+      "class": 1
+    },
+    "max_det_score_diff": 0.0,
+    "max_det_box_diff_px": 1.1801719665527344e-05
+  },
+  "mode2_models": [
+    {
+      "file": "gray-boxes-b1-small.onnx",
+      "sha256": "2315e1ea1b5bbce2f741936857ab237e4a96aa8abcb816fa53f450f5952b70a0",
+      "bytes": 50217412,
+      "input_shape": [
+        1,
+        1,
+        336,
+        336
+      ],
+      "output_shape": [
+        1,
+        50,
+        6
+      ],
+      "operators": {
+        "Add": 64,
+        "ArgMax": 1,
+        "BatchNormalization": 36,
+        "Cast": 6,
+        "Clip": 1,
+        "Concat": 10,
+        "Constant": 119,
+        "ConstantOfShape": 2,
+        "Conv": 63,
+        "Div": 16,
+        "Equal": 2,
+        "Erf": 15,
+        "Exp": 1,
+        "Expand": 2,
+        "Gather": 3,
+        "GatherElements": 2,
+        "LayerNormalization": 18,
+        "MatMul": 30,
+        "Mul": 87,
+        "ReduceMax": 1,
+        "Reshape": 20,
+        "Resize": 2,
+        "Shape": 5,
+        "Sigmoid": 38,
+        "Slice": 7,
+        "Sub": 2,
+        "TopK": 1,
+        "Transpose": 69,
+        "Unsqueeze": 19,
+        "Where": 2
+      },
+      "parity": [
+        {
+          "max_score_delta": 3.329478204250336e-08,
+          "max_box_delta_px": 7.62939453125e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 3.329478204250336e-08,
+            "max_box_delta_px": 7.62939453125e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 0
+        }
+      ]
+    },
+    {
+      "file": "gray-boxes-b3-small.onnx",
+      "sha256": "34f5c9c8b64e701ab0bce6bff353af1d0b688648468cb9c86dc5336a7c32064d",
+      "bytes": 50217412,
+      "input_shape": [
+        3,
+        1,
+        336,
+        336
+      ],
+      "output_shape": [
+        3,
+        50,
+        6
+      ],
+      "operators": {
+        "Add": 64,
+        "ArgMax": 1,
+        "BatchNormalization": 36,
+        "Cast": 6,
+        "Clip": 1,
+        "Concat": 10,
+        "Constant": 119,
+        "ConstantOfShape": 2,
+        "Conv": 63,
+        "Div": 16,
+        "Equal": 2,
+        "Erf": 15,
+        "Exp": 1,
+        "Expand": 2,
+        "Gather": 3,
+        "GatherElements": 2,
+        "LayerNormalization": 18,
+        "MatMul": 30,
+        "Mul": 87,
+        "ReduceMax": 1,
+        "Reshape": 20,
+        "Resize": 2,
+        "Shape": 5,
+        "Sigmoid": 38,
+        "Slice": 7,
+        "Sub": 2,
+        "TopK": 1,
+        "Transpose": 69,
+        "Unsqueeze": 19,
+        "Where": 2
+      },
+      "parity": [
+        {
+          "max_score_delta": 3.329478204250336e-08,
+          "max_box_delta_px": 7.62939453125e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 3.329478204250336e-08,
+            "max_box_delta_px": 7.62939453125e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 0
+        },
+        {
+          "max_score_delta": 2.4097971618175507e-08,
+          "max_box_delta_px": 9.1552734375e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 2.4097971618175507e-08,
+            "max_box_delta_px": 9.1552734375e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 1
+        },
+        {
+          "max_score_delta": 4.3524778448045254e-08,
+          "max_box_delta_px": 6.103515625e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 4.3524778448045254e-08,
+            "max_box_delta_px": 6.103515625e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 2
+        }
+      ]
+    }
+  ],
+  "mode2_source_checkpoint_sha256": "e837234177126278bc7b228498a5dfbe378bab6653e0e96f61102198796ff0de",
+  "note": "TensorRT .engine binaries are hardware/TRT-version specific and must be compiled on-board via ./scripts/build_engines.sh (or STAGE1_ONLY=1 ./scripts/build_engines.sh)."
+}

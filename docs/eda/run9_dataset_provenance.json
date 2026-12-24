@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "dataset_name": "apollo-aot-trainable-v1",
+  "documented_utc": "2026-12-12T11:05:00Z",
+  "storage": {
+    "provider": "JarvisLabs (region IN2 / india-noida-01)",
+    "disk_id": 12942,
+    "disk_name": "apollotrainabledatasets",
+    "mount_root": "/mnt/disk-12942/run9",
+    "trainable_root": "/mnt/disk-12942/run9/trainable",
+    "raw_archives_root": "/mnt/disk-12942/run9/apollo-aot/raw",
+    "source_inventory_root": "/mnt/disk-12942/run9/apollo-aot/source-inventory",
+    "run9_manifests_root": "/mnt/disk-12942/run9/manifests",
+    "run9_staging_reports_root": "/mnt/disk-12942/run9/staging",
+    "former_gcs_staging_bucket": {
+      "bucket": "gs://apollobirdnonbirdproject",
+      "project": "apollobird",
+      "status": "emptied_2026_12_12_after_100pct_verification_on_jarvis_disk_12942"
+    }
+  },
+  "parallel_modalities": {
+    "images": {
+      "pattern": "images/<dataset>/<sequence>/<frame>.<jpg|png>",
+      "count": 101115,
+      "formats": {".jpg": 71590, ".png": 29525},
+      "canvas_size": [1920, 1216],
+      "transform": "Single-axis black-bar center letterbox onto fixed 1920x1216 canvas using scale = min(1920/orig_w, 1216/orig_h) WITHOUT min(1, .) cap (upscaling allowed for <1920x1216 sources). JPEG quality 95; PNG lossless compress_level 3. Mask padding via original_width/original_height."
+    },
+    "bounding_box_classes": {
+      "pattern": "bounding_box_classes/<dataset>/<sequence>/<frame>.json",
+      "count": 101115,
+      "total_boxes": 129078,
+      "classes": {"bird": 15892, "non-bird": 113186},
+      "class_mapping_rule": "Exact case-insensitive source string 'bird' -> 'bird'; all other labeled airborne targets -> 'non-bird'. Unfiltered (no <0.01 small-box filter).",
+      "box_schema": "Normalized [x_center, y_center, x_width, y_width] in [0, 1] relative to the stored 1920x1216 letterboxed canvas."
+    },
+    "heatmap": {
+      "pattern": "heatmap/<dataset>/<sequence>/<frame>.npy",
+      "count": 101115,
+      "shape": [1, 304, 480],
+      "stride": 4,
+      "dtype": "float16",
+      "formula": "Class-agnostic max-combined 2D Gaussian at stride-4 cell centers ((c+0.5)*4, (r+0.5)*4) in 1920x1216 px, sigma = sqrt(bw_px*bh_px)*3.0/sqrt(8*ln2), shifted by nearest cell squared distance so peak == 1.0."
+    },
+    "attributes": {
+      "pattern": "attributes/<dataset>/<sequence>/<frame>.json",
+      "count": 101115,
+      "total_boxes_classified": 129078,
+      "sky_boxes": 65642,
+      "busy_boxes": 63436,
+      "unclassified_boxes": 0,
+      "busy_score_threshold": 0.48,
+      "annular_ring_definition": "Evaluated on 1/4-scale (480x304) BGR content rectangle (letterbox bars, <10 black corner rotation wedges, and all GT boxes + max(0.625% 1D horiz content width, 0.18*max(bw,bh)) buffer masked out). Ring extends to 2.9%-7.9% of 1D horizontal content width outside each box. Combines luma-normalized Sobel edges, 3x3 high-pass roughness (with bright cool cumulus relief), foliage chromaticity, dark/non-blue ground/indoor penalties vs upper-quarter sky reference, and 10-row thick-horizon edge crossing.",
+      "fields_included": [
+        "dataset", "sequence", "frame", "image_width", "image_height",
+        "original_width", "original_height", "supervision_status", "run9_split",
+        "sequence_background", "sequence_subtype", "sequence_sky_box_fraction",
+        "frame_background", "sky_boxes", "busy_boxes", "boxes"
+      ]
+    }
+  },
+  "processing_stages_and_audits": {
+    "M1_raw_conversion_and_transfer": {
+      "sources": ["AOD-4", "ARD-MAV", "DUT-Anti-UAV", "DroneDetectionData-training", "LRDD_v1", "MIDGARD", "MMFW-UAV", "UB-SOD"],
+      "skipped_corrupt_or_non_image_entries": {
+        "MIDGARD": "1 zero-byte PNG skipped",
+        "MMFW-UAV": "Wide_Imgs camera selected; 5846 macOS ._* AppleDouble entries skipped"
+      },
+      "md5_verified_archives": 8,
+      "verified_triplets_transferred": 303345
+    },
+    "M2a_geometry_audit": {
+      "report": "/mnt/disk-12942/run9/staging/geometry-audit.json",
+      "rows_audited": 101115,
+      "deviations": 0,
+      "repairs_needed": 0
+    },
+    "M2b_synthetic_triplets": {
+      "status": "DROPPED_AND_PURGED",
+      "reason": "Naive panning/patch-inpainting caused object ghosting and crashed on 11.5% of edge singletons; 0 synthetic files exist in trainable/."
+    },
+    "M2c_zero_box_and_heatmap_audit": {
+      "report": "/mnt/disk-12942/run9/staging/label-check-report.json",
+      "heatmaps_verified": 101115,
+      "zero_box_frames_total": 2166,
+      "supervision_statuses": {
+        "annotated": 98949,
+        "confirmed_empty": 596,
+        "limited_negative": 1415,
+        "unknown": 155
+      }
+    },
+    "M2d_whole_recording_splits_and_pairs": {
+      "split_manifest": "/mnt/disk-12942/run9/manifests/run9-split.json",
+      "pairs_manifest": "/mnt/disk-12942/run9/manifests/run9-pairs.jsonl",
+      "seed": 20261211,
+      "publisher_split_ignored": true,
+      "recordings_total": 20734,
+      "split_frames": {"train": 80141, "val": 9590, "test": 11384},
+      "split_recordings": {"train": 16588, "val": 2073, "test": 2073},
+      "pairs_total": 101115,
+      "identity_self_pairs": 20734
+    },
+    "M2e_background_attributes": {
+      "script": "prep/build_attributes.py",
+      "sequence_manifest": "manifests/sequence-backgrounds.json",
+      "sequences_by_background": {"sky": 13612, "busy": 7034, "no_boxes": 88},
+      "sequences_by_subtype": {
+        "predominantly_sky": 12559,
+        "mixed_sky_and_busy": 1440,
+        "predominantly_busy": 6647,
+        "no_boxes": 88
+      },
+      "frames_by_sequence_background": {"sky": 47632, "busy": 52082, "no_boxes": 1401},
+      "boxes_by_background": {"sky": 65642, "busy": 63436}
+    }
+  }
+}

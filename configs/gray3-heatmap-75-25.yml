@@ -1,0 +1,50 @@
+model:
+  architecture: avid_yolo26_p2
+  model_scale: l
+  image_size: [672, 1056] # height, width
+  input_channels: 4
+  input_mode: gray3_heatmap
+  class_names: [bird, nonbird]
+data:
+  root: data031226
+  datasets:
+    - AOD-4
+    - ARD-MAV
+    - Cranfield-Synthetic
+    - DUT-Anti-UAV
+    - DroneDetectionData-training
+    - LRDD_v1
+    - MIDGARD
+    - MMFW-UAV
+    - UB-SOD
+    - avid
+  class_map:
+    bird: bird
+    drone: nonbird
+    airplane: nonbird
+    helicopter: nonbird
+    Fixed_Wing_UAV: nonbird
+    MAV: nonbird
+    UAV: nonbird
+split:
+  seed: 42
+  val_fraction: 0.15
+  include_avid_holdout: true
+  exclude_tiny_box_sequences: 3
+training:
+  epochs: 175
+  batch_size: 32 # per process/GPU
+  workers: 4 # per process/GPU
+  singleton_moving_crops: false
+  seed: 42
+  precision: bf16
+  lr: 0.001
+  weight_decay: 0.0005
+  warmup_steps: 10
+  bn_calibration_batches: 32
+tasks:
+  bounding_box_class:
+    weight: 1.0
+    box_loss: blend
+  heatmaps:
+    weight: 0.5

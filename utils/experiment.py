@@ -15,7 +15,7 @@ import numpy as np
 import torch
 import yaml
 
-SPLITS = ("train", "val", "test")
+SPLITS = ("train", "val")
 
 
 def read_config(path):

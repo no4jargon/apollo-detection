@@ -1,0 +1,50 @@
+model:
+  architecture: convnext_yolox
+  encoder: convnext_tiny.dinov3_lvd1689m
+  feature_strides: [4, 8, 16]
+  image_size: [480, 768] # height, width
+  input_channels: 3
+  input_mode: rgb
+  class_names: [bird, nonbird]
+data:
+  root: data031226
+  datasets:
+    - AOD-4
+    - ARD-MAV
+    - Cranfield-Synthetic
+    - DUT-Anti-UAV
+    - DroneDetectionData-training
+    - LRDD_v1
+    - MIDGARD
+    - MMFW-UAV
+    - UB-SOD
+  class_map:
+    bird: bird
+    drone: nonbird
+    airplane: nonbird
+    helicopter: nonbird
+    Fixed_Wing_UAV: nonbird
+    MAV: nonbird
+    UAV: nonbird
+split:
+  seed: 42
+  val_fraction: 0.15
+  exclude_tiny_box_sequences: 0
+training:
+  epochs: 200
+  batch_size: 32 # per GPU
+  workers: 4 # per GPU
+  native_random_crop: true
+  native_random_crop_probability: 0.2
+  singleton_moving_crops: false
+  seed: 42
+  precision: fp16
+  lr: 0.001
+  weight_decay: 0.0005
+  warmup_steps: 100
+  bn_calibration_batches: 32
+tasks:
+  bounding_box_class:
+    weight: 1.0
+  heatmaps:
+    weight: 0.5

@@ -1,0 +1,112 @@
+{
+  "generated_utc": "2026-12-11T00:44:09.875573+00:00",
+  "datasets": {
+    "AOD-4": {
+      "images": 22516,
+      "boxes": 31595,
+      "bird": 7897,
+      "non_bird": 23698,
+      "sequences": 3428,
+      "negatives": 596,
+      "errors": 0,
+      "sky_boxes": 23774,
+      "busy_boxes": 7821
+    },
+    "DUT-Anti-UAV": {
+      "images": 10000,
+      "boxes": 10108,
+      "bird": 0,
+      "non_bird": 10108,
+      "sequences": 10000,
+      "negatives": 3,
+      "errors": 0,
+      "sky_boxes": 5486,
+      "busy_boxes": 4622
+    },
+    "DroneDetectionData-training": {
+      "images": 2750,
+      "boxes": 5768,
+      "bird": 0,
+      "non_bird": 5768,
+      "sequences": 9,
+      "negatives": 412,
+      "errors": 0,
+      "sky_boxes": 1854,
+      "busy_boxes": 3914
+    },
+    "MIDGARD": {
+      "images": 8775,
+      "boxes": 11141,
+      "bird": 0,
+      "non_bird": 11141,
+      "sequences": 14,
+      "negatives": 1,
+      "errors": 1,
+      "sky_boxes": 850,
+      "busy_boxes": 10291
+    },
+    "UB-SOD": {
+      "images": 7118,
+      "boxes": 18042,
+      "bird": 7995,
+      "non_bird": 10047,
+      "sequences": 7118,
+      "negatives": 0,
+      "errors": 0,
+      "sky_boxes": 13097,
+      "busy_boxes": 4945
+    },
+    "LRDD_v1": {
+      "images": 19875,
+      "boxes": 22332,
+      "bird": 0,
+      "non_bird": 22332,
+      "sequences": 93,
+      "negatives": 1148,
+      "errors": 0,
+      "sky_boxes": 11518,
+      "busy_boxes": 10814
+    },
+    "ARD-MAV": {
+      "images": 18000,
+      "boxes": 18011,
+      "bird": 0,
+      "non_bird": 18011,
+      "sequences": 60,
+      "negatives": 6,
+      "errors": 0,
+      "sky_boxes": 2181,
+      "busy_boxes": 15830
+    },
+    "MMFW-UAV": {
+      "images": 12081,
+      "boxes": 12081,
+      "bird": 0,
+      "non_bird": 12081,
+      "sequences": 12,
+      "negatives": 0,
+      "errors": 5846,
+      "sky_boxes": 6882,
+      "busy_boxes": 5199
+    }
+  },
+  "totals": {
+    "images": 101115,
+    "boxes": 129078,
+    "bird": 15892,
+    "non_bird": 113186,
+    "sequences": 20734,
+    "negatives": 2166,
+    "errors": 5847,
+    "sky_boxes": 65642,
+    "busy_boxes": 63436,
+    "attributes_files": 101115
+  },
+  "attributes_updated_utc": "2026-12-12T11:10:09.297441+00:00",
+  "modalities": [
+    "images",
+    "bounding_box_classes",
+    "heatmap",
+    "attributes"
+  ]
+}

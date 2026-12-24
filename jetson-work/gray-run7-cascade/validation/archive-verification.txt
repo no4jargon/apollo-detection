@@ -1,0 +1,2 @@
+Verified 43 files plus SHA256SUMS, 154,374,385 archive bytes.
+SHA256 041a39ca1af855676c76fed9f77c9ccc4aceebd3c31e3f109d246ba9796ffc98

@@ -1,0 +1,32 @@
+{
+  "file": "gernet-pair-1920x1216.onnx",
+  "sha256": "7d3ee1d2d85f5307788900121104106dd0bafdc59d69d99422b8e5a5c41d4b61",
+  "source_revision": "3ca2f45193a98918122c75ff7fbfe7bb0aa07f88",
+  "checkpoint": "120_gernet_m_b2_all_2220.pth",
+  "checkpoint_sha256": "6b451e054a6b479efb71c99850539a499cc80c4ac94f3435fea0d96423d49934",
+  "architecture": "EffDetSegmentation8x",
+  "input": [
+    1,
+    2,
+    1216,
+    1920
+  ],
+  "preprocessing": "aligned previous and current grayscale, scaled to [0,1]",
+  "internal_padding": "64 zero rows at bottom, cropped off the output",
+  "opset": 17,
+  "torch_version": "2.15.0",
+  "timm_version": "0.4.12",
+  "onnxruntime_version": "1.32.0",
+  "verification": "ONNX Runtime CPU FP32 vs strict-loaded upstream PyTorch CPU FP32 on bundled pair or native crops",
+  "outputs": {
+    "probability": {
+      "shape": [
+        1,
+        1,
+        152,
+        240
+      ],
+      "max_abs_error": 2.384185791015625e-07
+    }
+  }
+}

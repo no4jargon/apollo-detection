@@ -1,0 +1,160 @@
+{
+  "source_checkpoint": "/home/ubuntu/apollo-mode2/experiments/gray1-crop336-convnext-tiny-yolox-mode2/best_checkpoint.pt",
+  "source_checkpoint_sha256": "e837234177126278bc7b228498a5dfbe378bab6653e0e96f61102198796ff0de",
+  "epoch": 13,
+  "best_score": 0.6328785536626571,
+  "graphs": [
+    {
+      "file": "gray-boxes-b1-small.onnx",
+      "sha256": "2315e1ea1b5bbce2f741936857ab237e4a96aa8abcb816fa53f450f5952b70a0",
+      "bytes": 50217412,
+      "input_shape": [
+        1,
+        1,
+        336,
+        336
+      ],
+      "output_shape": [
+        1,
+        50,
+        6
+      ],
+      "operators": {
+        "Add": 64,
+        "ArgMax": 1,
+        "BatchNormalization": 36,
+        "Cast": 6,
+        "Clip": 1,
+        "Concat": 10,
+        "Constant": 119,
+        "ConstantOfShape": 2,
+        "Conv": 63,
+        "Div": 16,
+        "Equal": 2,
+        "Erf": 15,
+        "Exp": 1,
+        "Expand": 2,
+        "Gather": 3,
+        "GatherElements": 2,
+        "LayerNormalization": 18,
+        "MatMul": 30,
+        "Mul": 87,
+        "ReduceMax": 1,
+        "Reshape": 20,
+        "Resize": 2,
+        "Shape": 5,
+        "Sigmoid": 38,
+        "Slice": 7,
+        "Sub": 2,
+        "TopK": 1,
+        "Transpose": 69,
+        "Unsqueeze": 19,
+        "Where": 2
+      },
+      "parity": [
+        {
+          "max_score_delta": 3.329478204250336e-08,
+          "max_box_delta_px": 7.62939453125e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 3.329478204250336e-08,
+            "max_box_delta_px": 7.62939453125e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 0
+        }
+      ]
+    },
+    {
+      "file": "gray-boxes-b3-small.onnx",
+      "sha256": "34f5c9c8b64e701ab0bce6bff353af1d0b688648468cb9c86dc5336a7c32064d",
+      "bytes": 50217412,
+      "input_shape": [
+        3,
+        1,
+        336,
+        336
+      ],
+      "output_shape": [
+        3,
+        50,
+        6
+      ],
+      "operators": {
+        "Add": 64,
+        "ArgMax": 1,
+        "BatchNormalization": 36,
+        "Cast": 6,
+        "Clip": 1,
+        "Concat": 10,
+        "Constant": 119,
+        "ConstantOfShape": 2,
+        "Conv": 63,
+        "Div": 16,
+        "Equal": 2,
+        "Erf": 15,
+        "Exp": 1,
+        "Expand": 2,
+        "Gather": 3,
+        "GatherElements": 2,
+        "LayerNormalization": 18,
+        "MatMul": 30,
+        "Mul": 87,
+        "ReduceMax": 1,
+        "Reshape": 20,
+        "Resize": 2,
+        "Shape": 5,
+        "Sigmoid": 38,
+        "Slice": 7,
+        "Sub": 2,
+        "TopK": 1,
+        "Transpose": 69,
+        "Unsqueeze": 19,
+        "Where": 2
+      },
+      "parity": [
+        {
+          "max_score_delta": 3.329478204250336e-08,
+          "max_box_delta_px": 7.62939453125e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 3.329478204250336e-08,
+            "max_box_delta_px": 7.62939453125e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 0
+        },
+        {
+          "max_score_delta": 2.4097971618175507e-08,
+          "max_box_delta_px": 9.1552734375e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 2.4097971618175507e-08,
+            "max_box_delta_px": 9.1552734375e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 1
+        },
+        {
+          "max_score_delta": 4.3524778448045254e-08,
+          "max_box_delta_px": 6.103515625e-05,
+          "checked_reference_boxes": 50,
+          "checked_onnx_boxes": 50,
+          "vs_torch_batch": {
+            "max_score_delta": 4.3524778448045254e-08,
+            "max_box_delta_px": 6.103515625e-05,
+            "checked_reference_boxes": 50,
+            "checked_onnx_boxes": 50
+          },
+          "batch_index": 2
+        }
+      ]
+    }
+  ]
+}

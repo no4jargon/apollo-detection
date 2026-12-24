@@ -1,0 +1,50 @@
+{
+  "file": "dla-three-pairs-512.onnx",
+  "sha256": "62b75b749abfcc452b67668c6ce2bc7ae15caab5732ad02e64f6ac5ad199574d",
+  "source_revision": "3ca2f45193a98918122c75ff7fbfe7bb0aa07f88",
+  "checkpoint": "120_dla60_256_sgd_all_rerun_2220.pth",
+  "checkpoint_sha256": "7a1c91a58019298572c14b56eb27c655702c1839763fd470777e8d959dae0cba",
+  "architecture": "DLA8xSeparateHeads",
+  "input": [
+    3,
+    2,
+    512,
+    512
+  ],
+  "preprocessing": "aligned previous and current grayscale, scaled to [0,1]",
+  "internal_padding": "none",
+  "opset": 17,
+  "torch_version": "2.15.0",
+  "timm_version": "0.4.12",
+  "onnxruntime_version": "1.32.0",
+  "verification": "ONNX Runtime CPU FP32 vs strict-loaded upstream PyTorch CPU FP32 on bundled pair or native crops",
+  "outputs": {
+    "probability": {
+      "shape": [
+        3,
+        1,
+        64,
+        64
+      ],
+      "max_abs_error": 4.023313522338867e-07
+    },
+    "offset": {
+      "shape": [
+        3,
+        2,
+        64,
+        64
+      ],
+      "max_abs_error": 3.121793270111084e-05
+    },
+    "size": {
+      "shape": [
+        3,
+        2,
+        64,
+        64
+      ],
+      "max_abs_error": 0.00011110305786132812
+    }
+  }
+}

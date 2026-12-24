@@ -1,0 +1,22 @@
+{
+  "file": "w32-pair-960x608.onnx",
+  "sha256": "1e6f293ef593cd6ae5ec5ce9d265bb24c1733ff5b65082c7d4de6f43119825eb",
+  "file_bytes": 118333752,
+  "input": [
+    1,
+    2,
+    608,
+    960
+  ],
+  "outputs": {
+    "probability": {
+      "shape": [
+        1,
+        1,
+        76,
+        120
+      ],
+      "max_abs_error": 1.51805579662323e-07
+    }
+  }
+}

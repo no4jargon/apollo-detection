@@ -1,11 +1,15 @@
+# OS & Python caches
 .DS_Store
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
 .venv/
 .venv-jetson/
 .env
 .env.*
+
+# Local datasets, experiments, runs, weights, staging, and legacy archives
 /.legacy/
 /.staging/
 /data031226/
@@ -13,13 +17,59 @@ __pycache__/
 /experiments/
 /runs/
 /weights/
+
+# Model weights, compiled engines, media, archives, binaries, and scratch arrays
 *.pt
+*.pth
+*.safetensors
 *.onnx
 *.engine
+*.plan
+*.tar.gz
+*.tgz
+*.zip
+*.mp4
+*.mov
+*.avi
+*.npy
+*.npz
 *.tmp
+*.a
+*.so
+*.dylib
+*.o
 
-# Local project research material
+# Run 9 large local manifests/outputs, test checkpoints, staging previews, agent prompts & personal billing log
+/run9-jarvis/data/
+/run9-jarvis/outputs/
+/run9-jarvis/staging/
+/run9-jarvis/tests/
+/run9-jarvis/agents/
+/run9-jarvis/budget.md
+
+# Jetson build outputs, packaged archives, large sample/fixture PNGs & raw logs
+/jetson-work/*/build/
+/jetson-work/*/engines/
+/jetson-work/*/results/
+/jetson-work/*/logs/
+/jetson-work/*/packages/*.tar.gz
+/jetson-work/*/packages/*.sha256
+/jetson-work/airtrack-comparison/assets/holdout/
+/jetson-work/airtrack-comparison/assets/*.log
+/jetson-work/gray-run7-cascade/fixtures/
+/jetson-work/airtrack-trt/sample/*.png
+/jetson-work/apollo-detection/sample/*.png
+
+# Labeling tool local media inputs, draft label dumps, and downloaded weights
+/work/Apollo-Drone-Labeler/inputs/
+/work/Apollo-Drone-Labeler/weights/*.pt
+/work/Apollo-Drone-Labeler/drone_labels/
+/work/drone_labels/
+
+# Local root working drafts / raw exports (curated docs live in docs/)
 /PROJECT_NOTES.md
 /apollo-project-update.txt
 /dataset-ranking.html
 /synthetic-multimodal-data.md
+/Apollo Dataset Focus Report.docx
+/foreground-257.npy
