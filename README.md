@@ -4,6 +4,24 @@ Civilian computer-vision pipeline for airborne object detection, tagging, locali
 
 ---
 
+## Demo Videos (Held-Out Test Set)
+
+Click either inline preview to watch or download the full **1080p H.264 MP4** (`57 s`, 6 sky + busy-background sequences):
+
+### Stage 1 — Pre-Launch Acquisition Model (`Run 9 · HRNet-W32 + HRNet-W48`, `~3–4 Hz`)
+
+[![Stage 1 Pre-Launch Acquisition Demo — click for full 1080p MP4](docs/media/stage1-prelaunch-preview.webp)](https://github.com/no4jargon/apollo-detection/releases/download/demo-videos/Stage1-PreLaunch-Run9-W32-W48-1080p.mp4)
+
+7-panel held-out test view showing CamFlow-aligned grayscale pairs, full-frame `1920×1216` W32 heatmap + top-3 `512×512` proposals, W48 detections vs. ground truth, each proposal crop, and target zoom ([Full 1080p MP4 · 22.1 MB](https://github.com/no4jargon/apollo-detection/releases/download/demo-videos/Stage1-PreLaunch-Run9-W32-W48-1080p.mp4) · [Run 9 Report](docs/reports/run9-v1/RUN_9_REPORT.md)).
+
+### Stage 2 — Post-Lock Tracking Model (`Mode-2 Run 7 · 336×336 ConvNeXt-Tiny + YOLOX`, `30–60 Hz`)
+
+[![Stage 2 Post-Lock Tracking Demo — click for full 1080p MP4](docs/media/stage2-postlock-preview.webp)](https://github.com/no4jargon/apollo-detection/releases/download/demo-videos/Stage2-PostLock-Mode2-Run7-Tracker-1080p.mp4)
+
+Causal target-locked tracker showing `LOCKED` / `COASTING` / `LOST` state transitions, dynamic `324×324` moving crop + $3\sigma$ gate, `336×336` YOLOX confidence heatmap, and live horizontal bearing timeline ([Full 1080p MP4 · 11.0 MB](https://github.com/no4jargon/apollo-detection/releases/download/demo-videos/Stage2-PostLock-Mode2-Run7-Tracker-1080p.mp4) · [Mode-2 Report](docs/reports/mode2-run7/MODE2_RUN7_REPORT.md)).
+
+---
+
 ## Repository Map
 
 | Directory / File | Role |

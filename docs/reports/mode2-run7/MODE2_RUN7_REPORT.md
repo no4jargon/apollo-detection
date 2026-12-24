@@ -79,7 +79,7 @@
 
 ## 4. Video Visualization of Causal Crop Inference, YOLOX Heatmap & Smoothed Bearing
 
-- **MP4 Video:** `mode2-run7-test-locked-tracker-sky-vs-busy.mp4` (`1080p`, `12 fps`, H.264 `yuv420p`, `6` chaptered `90`-frame held-out `test` clips: `3 SKY` + `3 BUSY`)
+- **MP4 Video:** [Stage2-PostLock-Mode2-Run7-Tracker-1080p.mp4](https://github.com/no4jargon/apollo-detection/releases/download/demo-videos/Stage2-PostLock-Mode2-Run7-Tracker-1080p.mp4) (`mode2-run7-test-locked-tracker-sky-vs-busy.mp4`, `1080p`, `12 fps`, H.264 `yuv420p`, `6` chaptered `90`-frame held-out `test` clips: `3 SKY` + `3 BUSY`) · [Inline Preview](../../media/stage2-postlock-preview.webp)
 - Each frame displays: (left) full `1920×1216` view with causal moving `324×324` (`16.88% horizW × 26.64% vertH`) or looming search window colored by `LOCKED`/`COASTING`/`LOST`, $3\sigma$ gate circle, raw `b1` boxes, and smoothed bearing crosshair; (top-right) exact `336×336` `b1` input + multi-scale YOLOX spatial confidence heatmap; (bottom) live bearing `% horizW` trajectory with shaded `COASTING` dropout intervals.
 
 ![Mode-2 Run 7 Test Set 6-Clip Contact Sheet](contact_sheet_mode2_test.png)

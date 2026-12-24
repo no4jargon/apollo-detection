@@ -80,7 +80,7 @@
 
 ## 4. Video Visualization of Heatmap & Bounding-Box Inference (`test` Set)
 
-- **MP4 Video:** `run9-test-heatmap-bbox-sky-vs-busy-7panel.mp4` (`1080p`, `12 fps`, H.264 `yuv420p`, `6` chaptered `90`-frame held-out `test` clips: `3 SKY` + `3 BUSY`)
+- **MP4 Video:** [Stage1-PreLaunch-Run9-W32-W48-1080p.mp4](https://github.com/no4jargon/apollo-detection/releases/download/demo-videos/Stage1-PreLaunch-Run9-W32-W48-1080p.mp4) (`run9-test-heatmap-bbox-sky-vs-busy-7panel.mp4`, `1080p`, `12 fps`, H.264 `yuv420p`, `6` chaptered `90`-frame held-out `test` clips: `3 SKY` + `3 BUSY`) · [Inline Preview](../../media/stage1-prelaunch-preview.webp)
 - Each frame shows: (1) CamFlow aligned overlay, (2) W32 stride-8 objectness heatmap + top-3 `512×512` windows (`26.67% horizW × 42.11% vertH`), (3) full-frame W48 detections vs GT, (4–6) all three W48 `512×512` proposal crops (`#1`, `#2`, `#3`, color-matched to Panel 2), and (7) square zoomed target detail.
 
 ![Run 9 Test Set 6-Clip Contact Sheet](contact_sheet_run9_test.png)
